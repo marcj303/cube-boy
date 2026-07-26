@@ -31,6 +31,40 @@ bool playing = false;
 bool touchDown = false;
 uint32_t nextFrameUs = 0;
 
+// Per-second frame instrumentation. All accumulators are microseconds except
+// the counters; reported once per second so the serial link never becomes the
+// bottleneck it is measuring.
+struct PerfStats {
+  uint32_t emuUs = 0, scaleUs = 0, presentUs = 0, frameUs = 0;
+  uint16_t drawn = 0, skipped = 0, rebase = 0;
+  uint32_t windowStartMs = 0;
+};
+PerfStats perf;
+
+void reportPerf() {
+  const uint32_t nowMs = millis();
+  const uint32_t elapsed = nowMs - perf.windowStartMs;
+  if (elapsed < 1000) return;
+  const uint16_t frames = perf.drawn ? perf.drawn : 1;
+  Serial.printf(
+      "[perf] fps=%lu.%lu drawn=%u skip=%u reb=%u emu=%lu.%lums scale=%lu.%lums "
+      "present=%lu.%lums frame=%lu.%lums iheap=%u\n",
+      static_cast<unsigned long>((perf.drawn * 1000u) / elapsed),
+      static_cast<unsigned long>(((perf.drawn * 10000u) / elapsed) % 10),
+      perf.drawn, perf.skipped, perf.rebase,
+      static_cast<unsigned long>(perf.emuUs / frames / 1000),
+      static_cast<unsigned long>((perf.emuUs / frames / 100) % 10),
+      static_cast<unsigned long>(perf.scaleUs / frames / 1000),
+      static_cast<unsigned long>((perf.scaleUs / frames / 100) % 10),
+      static_cast<unsigned long>(perf.presentUs / frames / 1000),
+      static_cast<unsigned long>((perf.presentUs / frames / 100) % 10),
+      static_cast<unsigned long>(perf.frameUs / frames / 1000),
+      static_cast<unsigned long>((perf.frameUs / frames / 100) % 10),
+      static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)));
+  perf = PerfStats{};
+  perf.windowStartMs = nowMs;
+}
+
 bool extensionIs(const String& name, const char* ext) {
   String lower = name;
   lower.toLowerCase();
@@ -143,6 +177,7 @@ void blitFrame() {
       return;
     }
   }
+  const uint32_t scaleStart = micros();
   for (int16_t sy = 0; sy < GameBoyHost::kHeight; ++sy) {
     const uint16_t* src = source + sy * GameBoyHost::kWidth;
     uint16_t* dst0 = scaled + static_cast<size_t>(sy * 2) * kScreenW;
@@ -155,7 +190,10 @@ void blitFrame() {
       dst1[sx * 2 + 1] = pixel;
     }
   }
+  const uint32_t presentStart = micros();
+  perf.scaleUs += presentStart - scaleStart;
   display.blitRgb565(kScreenX, kScreenY, scaled, kScreenW, kScreenH);
+  perf.presentUs += micros() - presentStart;
 }
 
 void drawControls() {
@@ -185,6 +223,8 @@ void startSelected() {
   }
   playing = true;
   nextFrameUs = micros();
+  perf = PerfStats{};
+  perf.windowStartMs = millis();
   display.clear();
   drawControls();
 }
@@ -202,6 +242,60 @@ uint8_t gameButtonsFromTouch(uint16_t x, uint16_t y) {
 
 bool bootPressed() {
   return digitalRead(PIN_BOOT_BUTTON) == LOW;
+}
+
+void exitToPicker() {
+  gameBoy.stop();  // flushes pending SRAM
+  playing = false;
+  scanRoms();
+  drawPicker();
+}
+
+// Serial debug console for bench verification: launch ROMs and pulse Game Boy
+// buttons without touching the screen. Digits start a ROM by index, 'q' quits
+// to the picker, 'i' lists state, w/a/s/d/j/k/g/h pulse
+// up/left/down/right/B/A/SELECT/START for 150 ms.
+uint8_t injectMask = 0;
+uint32_t injectUntilMs = 0;
+
+void handleSerialConsole() {
+  while (Serial.available()) {
+    const int c = Serial.read();
+    if (c >= '0' && c <= '9') {
+      if (!playing) {
+        const uint8_t index = c - '0';
+        if (index < romCount) {
+          selected = index;
+          startSelected();
+        }
+      }
+    } else if (c == 'q') {
+      if (playing) exitToPicker();
+    } else if (c == 'i') {
+      Serial.printf("[dbg] playing=%d roms=%u sel=%u\n", playing,
+                    static_cast<unsigned>(romCount), static_cast<unsigned>(selected));
+      for (uint8_t i = 0; i < romCount; ++i) {
+        Serial.printf("[dbg]  %u: %s\n", static_cast<unsigned>(i), roms[i].c_str());
+      }
+    } else {
+      uint8_t m = 0;
+      switch (c) {
+        case 'w': m = GameBoyHost::kUp; break;
+        case 'a': m = GameBoyHost::kLeft; break;
+        case 's': m = GameBoyHost::kDown; break;
+        case 'd': m = GameBoyHost::kRight; break;
+        case 'j': m = GameBoyHost::kB; break;
+        case 'k': m = GameBoyHost::kA; break;
+        case 'g': m = GameBoyHost::kSelect; break;
+        case 'h': m = GameBoyHost::kStart; break;
+      }
+      if (m) {
+        injectMask = m;
+        injectUntilMs = millis() + 150;
+      }
+    }
+  }
+  if (injectMask && static_cast<int32_t>(millis() - injectUntilMs) >= 0) injectMask = 0;
 }
 
 void handlePickerTap(uint16_t x, uint16_t y) {
@@ -243,15 +337,17 @@ void romLauncherSetup() {
 }
 
 void romLauncherLoop() {
+  handleSerialConsole();
+
   static bool bootWasDown = false;
   const bool boot = bootPressed();
   if (boot && !bootWasDown) {
     if (playing) {
-      gameBoy.stop();
-      playing = false;
+      exitToPicker();
+    } else {
+      scanRoms();
+      drawPicker();
     }
-    scanRoms();
-    drawPicker();
   }
   bootWasDown = boot;
 
@@ -265,13 +361,18 @@ void romLauncherLoop() {
     return;
   }
 
-  gameBoy.setButtons(down ? gameButtonsFromTouch(point.x, point.y) : 0);
+  gameBoy.setButtons((down ? gameButtonsFromTouch(point.x, point.y) : 0) | injectMask);
   touchDown = down;
   const uint32_t now = micros();
   if (static_cast<int32_t>(now - nextFrameUs) >= 0) {
     nextFrameUs += 16743;  // Game Boy's ~59.7 Hz cadence.
+    const uint32_t emuStart = micros();
     gameBoy.runFrame();
+    perf.emuUs += micros() - emuStart;
     blitFrame();
+    perf.drawn++;
     gameBoy.tickSave();
+    perf.frameUs += micros() - now;
   }
+  reportPerf();
 }
