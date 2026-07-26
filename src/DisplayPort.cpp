@@ -179,3 +179,12 @@ void DisplayPort::message(const char* title, const char* body, uint16_t color) {
 void DisplayPort::setBrightness(uint8_t brightness) {
   if (_amoled) _amoled->setBrightness(brightness);
 }
+
+void DisplayPort::blitRgb565(int16_t x, int16_t y, uint16_t* pixels,
+                             uint16_t w, uint16_t h) {
+  if (!_ready || !_amoled || !pixels || w == 0 || h == 0) return;
+  _amoled->startWrite();
+  _amoled->setAddrWindow(x, y, w, h);
+  _amoled->writePixels(pixels, static_cast<uint32_t>(w) * h);
+  _amoled->endWrite();
+}

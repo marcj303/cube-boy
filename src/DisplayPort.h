@@ -42,6 +42,9 @@ public:
   void footer(const char* left, const char* right = nullptr);
   void message(const char* title, const char* body, uint16_t color = COLOR_TEXT);
   void setBrightness(uint8_t brightness);
+  // Fast RGB565 rectangle transfer. This bypasses Adafruit_GFX's per-pixel
+  // fallback and writes one SH8601 address window per emulator frame.
+  void blitRgb565(int16_t x, int16_t y, uint16_t* pixels, uint16_t w, uint16_t h);
 
 private:
   Arduino_DataBus* _bus = nullptr;
@@ -50,4 +53,3 @@ private:
   Adafruit_XCA9554 _expander;
   bool _ready = false;
 };
-
