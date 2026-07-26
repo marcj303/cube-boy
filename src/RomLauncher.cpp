@@ -163,37 +163,42 @@ void drawPicker() {
 void blitFrame() {
   const uint16_t* source = gameBoy.frame();
   if (!source) return;
-  // The old path called Adafruit_GFX::drawRGBBitmap(), whose default
-  // implementation dispatches every pixel independently. At 320x288 that
-  // turns one GB frame into 92,160 QSPI transactions. Expand in PSRAM, then
-  // send the whole 2x image as one SH8601 window transfer.
-  static uint16_t* scaled = nullptr;
-  if (!scaled) {
-    scaled = static_cast<uint16_t*>(heap_caps_malloc(
-        static_cast<size_t>(kScreenW) * kScreenH * sizeof(uint16_t),
-        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-    if (!scaled) {
-      Serial.println("[video] PSRAM framebuffer allocation failed");
+  // Fused 2x scale + LE->BE swap into an internal DMA strip, streamed with raw
+  // RAMWRC bursts (Arduino_ESP32QSPI::writeBytes DMAs straight from our
+  // buffer). No PSRAM in the video path; the SH8601 wants big-endian RGB565.
+  // A strip of 8 source rows = 16 display rows = 10,240 B = five full
+  // 2,048-byte DMA chunks, so all 18 bursts hit the QSPI chunk size exactly.
+  constexpr int16_t kStripSrcRows = 8;
+  constexpr size_t kDstRowBytes = static_cast<size_t>(kScreenW) * 2;  // 640
+  constexpr size_t kStripBytes = kStripSrcRows * 2 * kDstRowBytes;    // 10240
+  static uint8_t* strip = nullptr;
+  if (!strip) {
+    strip = static_cast<uint8_t*>(heap_caps_aligned_alloc(
+        16, kStripBytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL));
+    if (!strip) {
+      Serial.println("[video] internal DMA strip allocation failed");
       return;
     }
   }
-  const uint32_t scaleStart = micros();
-  for (int16_t sy = 0; sy < GameBoyHost::kHeight; ++sy) {
-    const uint16_t* src = source + sy * GameBoyHost::kWidth;
-    uint16_t* dst0 = scaled + static_cast<size_t>(sy * 2) * kScreenW;
-    uint16_t* dst1 = dst0 + kScreenW;
-    for (int16_t sx = 0; sx < GameBoyHost::kWidth; ++sx) {
-      const uint16_t pixel = src[sx];
-      dst0[sx * 2] = pixel;
-      dst0[sx * 2 + 1] = pixel;
-      dst1[sx * 2] = pixel;
-      dst1[sx * 2 + 1] = pixel;
+
+  display.beginBlit(kScreenX, kScreenY, kScreenW, kScreenH);
+  for (int16_t sy = 0; sy < GameBoyHost::kHeight; sy += kStripSrcRows) {
+    const uint32_t scaleStart = micros();
+    for (int16_t row = 0; row < kStripSrcRows; ++row) {
+      const uint16_t* src = source + static_cast<size_t>(sy + row) * GameBoyHost::kWidth;
+      uint32_t* dst = reinterpret_cast<uint32_t*>(strip + row * 2 * kDstRowBytes);
+      for (int16_t sx = 0; sx < GameBoyHost::kWidth; ++sx) {
+        const uint32_t be = __builtin_bswap16(src[sx]);
+        dst[sx] = (be << 16) | be;  // two horizontally doubled big-endian pixels
+      }
+      memcpy(reinterpret_cast<uint8_t*>(dst) + kDstRowBytes, dst, kDstRowBytes);
     }
+    const uint32_t presentStart = micros();
+    display.blitBytes(strip, kStripBytes);
+    perf.scaleUs += presentStart - scaleStart;
+    perf.presentUs += micros() - presentStart;
   }
-  const uint32_t presentStart = micros();
-  perf.scaleUs += presentStart - scaleStart;
-  display.blitRgb565(kScreenX, kScreenY, scaled, kScreenW, kScreenH);
-  perf.presentUs += micros() - presentStart;
+  display.endBlit();
 }
 
 void drawControls() {

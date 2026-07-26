@@ -45,6 +45,12 @@ public:
   // Fast RGB565 rectangle transfer. This bypasses Adafruit_GFX's per-pixel
   // fallback and writes one SH8601 address window per emulator frame.
   void blitRgb565(int16_t x, int16_t y, uint16_t* pixels, uint16_t w, uint16_t h);
+  // Raw pre-swapped (big-endian RGB565) streaming into one address window.
+  // beginBlit issues RAMWR; each blitBytes burst continues via RAMWRC, DMAing
+  // straight from the caller's buffer (must be internal + DMA-capable).
+  void beginBlit(int16_t x, int16_t y, uint16_t w, uint16_t h);
+  void blitBytes(const uint8_t* data, size_t len);
+  void endBlit();
 
 private:
   Arduino_DataBus* _bus = nullptr;

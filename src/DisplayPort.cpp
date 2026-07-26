@@ -188,3 +188,18 @@ void DisplayPort::blitRgb565(int16_t x, int16_t y, uint16_t* pixels,
   _amoled->writePixels(pixels, static_cast<uint32_t>(w) * h);
   _amoled->endWrite();
 }
+
+void DisplayPort::beginBlit(int16_t x, int16_t y, uint16_t w, uint16_t h) {
+  if (!_ready || !_amoled) return;
+  _amoled->startWrite();
+  _amoled->setAddrWindow(x, y, w, h);
+}
+
+void DisplayPort::blitBytes(const uint8_t* data, size_t len) {
+  if (!_ready || !_bus || !data || len == 0) return;
+  _bus->writeBytes(const_cast<uint8_t*>(data), len);
+}
+
+void DisplayPort::endBlit() {
+  if (_ready && _amoled) _amoled->endWrite();
+}
