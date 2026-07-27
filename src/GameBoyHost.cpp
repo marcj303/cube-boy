@@ -61,9 +61,9 @@ void GameBoyHost::stop() {
   status_ = "ROM closed";
 }
 
-void GameBoyHost::runFrame() {
+void GameBoyHost::runFrame(bool draw) {
   if (!loaded_) return;
-  gnuboy_run(true);
+  gnuboy_run(draw);
   if (gnuboy_sram_dirty()) {
     savePending_ = true;
     dirtyAtMs_ = millis();

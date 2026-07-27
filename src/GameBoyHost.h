@@ -17,7 +17,7 @@ class GameBoyHost {
   bool begin();
   bool load(const String& romPath, const String& savePath);
   void stop();
-  void runFrame();
+  void runFrame(bool draw = true);
   void setButtons(uint8_t buttons);
   void tickSave();
 

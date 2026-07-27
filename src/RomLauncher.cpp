@@ -368,14 +368,36 @@ void romLauncherLoop() {
 
   gameBoy.setButtons((down ? gameButtonsFromTouch(point.x, point.y) : 0) | injectMask);
   touchDown = down;
+  constexpr uint32_t kFramePeriodUs = 16743;  // Game Boy's ~59.7 Hz cadence.
+  static uint8_t consecSkips = 0;
   const uint32_t now = micros();
   if (static_cast<int32_t>(now - nextFrameUs) >= 0) {
-    nextFrameUs += 16743;  // Game Boy's ~59.7 Hz cadence.
+    const int32_t lag = static_cast<int32_t>(now - nextFrameUs);
+    nextFrameUs += kFramePeriodUs;
+    if (lag > static_cast<int32_t>(8 * kFramePeriodUs)) {
+      // A long stall (SD bank page-in, save flush, ROM load): rebase instead
+      // of letting the accumulator demand an unpayable frame debt.
+      nextFrameUs = now + kFramePeriodUs;
+      perf.rebase++;
+    }
+    // When behind by more than a frame, emulate without rendering (gnuboy
+    // still runs the APU) for at most 2 consecutive frames so the display
+    // never drops below ~20 Hz and input latency stays bounded.
+    bool draw = true;
+    if (lag > static_cast<int32_t>(kFramePeriodUs) && consecSkips < 2) {
+      draw = false;
+      consecSkips++;
+      perf.skipped++;
+    } else {
+      consecSkips = 0;
+    }
     const uint32_t emuStart = micros();
-    gameBoy.runFrame();
+    gameBoy.runFrame(draw);
     perf.emuUs += micros() - emuStart;
-    blitFrame();
-    perf.drawn++;
+    if (draw) {
+      blitFrame();
+      perf.drawn++;
+    }
     gameBoy.tickSave();
     perf.frameUs += micros() - now;
   }
