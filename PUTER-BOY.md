@@ -21,8 +21,13 @@ The screen uses an integer 2x render of the native 160x144 Game Boy image
   BOOT press rescans the card.
 - **In game:** a full-width 3x2 grid of large touch buttons (B / Up / A over
   Left / Down / Right), SEL and MENU pills in the top strip, and tapping the
-  game image sends START. Two-point multitouch lets a face button chord with
-  a direction. Pressed buttons flash a high-contrast style.
+  game image sends START. Pressed buttons flash a high-contrast style.
+  Chording (A/B + a direction) works through a chord synthesizer: the FT3168
+  is self-capacitive and cannot report two touches, but with two fingers down
+  it rapidly alternates single-point reports between the contacts, so each
+  button is held for 100 ms after its last report and the alternation fuses
+  into a chord. A lone button still releases instantly; opposing directions
+  are mutually excluded (newest wins).
 - **BOOT short press:** pause menu — Resume, Save state, Load state,
   Volume −/+ (persisted), Sound mute (persisted), Fast forward (~2.5x, video
   draws every 6th frame, audio muted while active), Theme (ten palettes

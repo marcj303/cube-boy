@@ -36,8 +36,10 @@ bool TouchInput::begin() {
                                        DRIVEBUS_DEFAULT_VALUE, PIN_TOUCH_INT));
   for (uint8_t tries = 0; tries < 5; tries++) {
     if (touchDevice->begin()) {
+      // ACTIVE keeps the controller at full scan rate; MONITOR (low-power)
+      // degraded two-finger tracking to alternating single-point reports.
       touchDevice->IIC_Write_Device_State(touchDevice->Arduino_IIC_Touch::Device::TOUCH_POWER_MODE,
-                                          touchDevice->Arduino_IIC_Touch::Device_Mode::TOUCH_POWER_MONITOR);
+                                          touchDevice->Arduino_IIC_Touch::Device_Mode::TOUCH_POWER_ACTIVE);
       // INT-gated polling: FALLING catches both level-hold and per-report
       // pulse INT modes; the pullup keeps an open-drain line sane.
       pinMode(PIN_TOUCH_INT, INPUT_PULLUP);

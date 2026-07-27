@@ -547,6 +547,7 @@ void handleMenuTap(uint16_t x, uint16_t y) {
 // up/left/down/right/B/A/SELECT/START for 150 ms.
 uint8_t injectMask = 0;
 uint32_t injectUntilMs = 0;
+bool touchDebug = false;  // 'T' serial key: dump raw poll results
 
 void handleSerialConsole() {
   while (Serial.available()) {
@@ -570,6 +571,9 @@ void handleSerialConsole() {
       if (!playing && selected < romCount) startSelected();
     } else if (c == 'q') {
       if (playing) exitToPicker();
+    } else if (c == 'T') {
+      touchDebug = !touchDebug;
+      Serial.printf("[dbg] touchDebug=%d\n", touchDebug);
     } else if (c == 'R') {
       Serial.println("[dbg] restarting");
       Serial.flush();
@@ -753,7 +757,53 @@ void romLauncherLoop() {
         mask |= gameButtonsFromTouch(points[i].x, points[i].y);
       }
     }
-    touchMask = mask;
+    // Chord synthesizer. The FT3168 is self-capacitive and cannot resolve two
+    // simultaneous touches: with two fingers down it rapidly alternates
+    // single-point reports between the contacts (with n=0 gaps). Fuse that
+    // signature by holding each button for a short window after its last
+    // report, so alternation reads as a chord. A lone button still releases
+    // instantly on the first empty report, keeping single-press feel crisp.
+    constexpr uint32_t kChordHoldMs = 100;
+    static uint32_t btnSeenMs[8] = {};
+    if (!gameActive) {
+      memset(btnSeenMs, 0, sizeof(btnSeenMs));
+      touchMask = 0;
+    } else {
+      for (uint8_t b = 0; b < 8; ++b) {
+        if (mask & (1u << b)) btnSeenMs[b] = touchNowMs;
+      }
+      uint8_t fused = 0;
+      for (uint8_t b = 0; b < 8; ++b) {
+        if (btnSeenMs[b] && touchNowMs - btnSeenMs[b] <= kChordHoldMs) fused |= 1u << b;
+      }
+      if (!down && (fused & (fused - 1)) == 0) {
+        fused = 0;  // single button + empty report = real release, no decay tail
+        memset(btnSeenMs, 0, sizeof(btnSeenMs));
+      }
+      // Impossible on real hardware and produced here only by finger slides:
+      // for opposing directions keep the most recent.
+      if ((fused & (GameBoyHost::kLeft | GameBoyHost::kRight)) ==
+          (GameBoyHost::kLeft | GameBoyHost::kRight)) {
+        fused &= btnSeenMs[0] > btnSeenMs[1] ? ~GameBoyHost::kLeft : ~GameBoyHost::kRight;
+      }
+      if ((fused & (GameBoyHost::kUp | GameBoyHost::kDown)) ==
+          (GameBoyHost::kUp | GameBoyHost::kDown)) {
+        fused &= btnSeenMs[2] > btnSeenMs[3] ? ~GameBoyHost::kDown : ~GameBoyHost::kUp;
+      }
+      touchMask = fused;
+    }
+    if (touchDebug) {
+      static uint8_t lastDbgCount = 255;
+      static uint8_t lastDbgMask = 255;
+      if (count != lastDbgCount || mask != lastDbgMask) {
+        lastDbgCount = count;
+        lastDbgMask = mask;
+        Serial.printf("[tdbg] n=%u p0=%u,%u p1=%u,%u raw=%02X fused=%02X\n", count,
+                      count > 0 ? points[0].x : 0, count > 0 ? points[0].y : 0,
+                      count > 1 ? points[1].x : 0, count > 1 ? points[1].y : 0,
+                      mask, touchMask);
+      }
+    }
     if (gameActive && down && !touchDown) {
       for (uint8_t i = 0; i < count; ++i) {
         if (touchInMenuButton(points[i].x, points[i].y)) {
