@@ -465,6 +465,10 @@ void handleSerialConsole() {
       if (!playing && selected < romCount) startSelected();
     } else if (c == 'q') {
       if (playing) exitToPicker();
+    } else if (c == 'R') {
+      Serial.println("[dbg] restarting");
+      Serial.flush();
+      esp_restart();
     } else if (c == 'm') {
       if (playing) {
         if (menuOpen) closeMenuResume(); else openPauseMenu();

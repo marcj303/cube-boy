@@ -2,20 +2,63 @@
 
 The RPG campaign catalog is being replaced by a touch-first ROM launcher for
 the Waveshare ESP32-S3-Touch-AMOLED-1.8. The launcher keeps the board-specific
-hardware work: SH8601 AMOLED output, FT3168 touch, SD_MMC, ES8311 audio
-support, power management, and USB serial boot diagnostics.
+hardware work: SH8601 AMOLED output, FT3168 touch, SD_MMC, ES8311 audio,
+power management, and USB serial boot diagnostics.
 
 ## GB and GBC
 
 Place legally dumped, uncompressed .gb and .gbc files in the /roms directory
 at the root of a FAT32 microSD card. Puter Boy creates /saves automatically
-and writes battery-backed .sav files there.
+and writes battery-backed .sav files and .state snapshots there.
 
 The screen uses an integer 2x render of the native 160x144 Game Boy image
-(320x288), leaving the lower AMOLED area for touch controls. Tap a list row
-to select it and tap it again to launch. During a game, the lower controls are
-left, right, B, and A; tapping the display sends START. The hardware BOOT
-button returns safely to the ROM list and flushes a pending battery save.
+(320x288), leaving the lower AMOLED area for touch controls.
+
+### Controls
+
+- **Picker:** list is sorted alphabetically, six rows per page with PREV/NEXT
+  page buttons (up to 96 ROMs). Tap a row to select, tap again to launch.
+  BOOT press rescans the card.
+- **In game:** touch D-pad, B, A, plus small SEL and STA buttons; tapping the
+  game image sends START.
+- **BOOT short press:** pause menu — Resume, Save state, Load state,
+  Volume −/+ (persisted), Sound mute (persisted), Fast forward (~2.5x, video
+  draws every 6th frame, audio muted while active), Exit to ROM list.
+- **BOOT held 3 s:** flush pending battery save and return to the picker.
+  A short press can never exit a game.
+
+### Audio
+
+gnuboy's stereo S16 output runs at 32768 Hz — the only rate where the core's
+integer cycles-per-sample divider (2^21/64) is exact — through a same-task
+FIFO ring drained non-blocking into the ES8311/I2S DMA (~44 ms, auto-clear
+silence on starvation). Underrun/overrun/push counters appear in the once-per-
+second `[perf]` serial line. Audio failure is soft: if the codec is missing
+the game runs silent and serial notes it. Volume/mute persist in NVS
+(`wamoledos/soundVol`, `soundMute`).
+
+### Performance (device-measured, Pokémon Blue)
+
+| Stage | fps | emu | scale | present | frame |
+|---|---|---|---|---|---|
+| Baseline (PSRAM 2x + blocking writePixels @40 MHz) | 28.5 | 7.8 ms | 3.2 ms | 23.1 ms | 34.3 ms |
+| Fused internal scale + raw pre-swapped `writeBytes` | 50 | 7.8 ms | 1.2 ms | 10.5 ms | 19.4 ms |
+| + pacing rebase + bounded frameskip | full speed (drawn+skip = 60/s) | — | — | — | — |
+| + 80 MHz QSPI | **59.7, skip=0** | 7.5 ms | 1.2 ms | 5.9 ms | **14.7 ms** |
+
+Notes: enabling real `IRAM_ATTR` on `gb_cpu_emulate` was measured (<1% emu
+change on the S3's split caches) and reverted. The SH8601 panel has run at
+80 MHz QSPI through extended play without artifacts; drop
+`AMOLED_QSPI_HZ` in src/BoardConfig.h back to 40000000 if a panel misbehaves.
+
+### Serial debug console (115200)
+
+Digits or `+`/`-`/`x` select and start ROMs, `q` quits to the picker, `m`
+toggles the pause menu, `S`/`L` save/load the state slot, `f` toggles fast
+forward, `R` restarts the board, `i` lists state, and w/a/s/d/j/k/g/h pulse
+Up/Left/Down/Right/B/A/SELECT/START. `[perf]` prints once per second during
+gameplay with frame timing, fps, skip/rebase counts, audio counters, and free
+internal heap.
 
 No ROMs are included or distributed by this project.
 
@@ -23,7 +66,7 @@ No ROMs are included or distributed by this project.
 
 - **GB/GBC:** implemented with the vendored gnuboy core from Puter Boy /
   Cypher Boy. The core is GPLv2; its source and notices live in
-  src/emulator/gnuboy/.
+  src/emulator/gnuboy/ (save states use the core's own serializer).
 - **NES:** intended next port, using Puter Boy's vendored nofrendo core and
   the same ROM-picker seam. It is not yet exposed as playable in this build.
 - **GBA:** research-only. The referenced mgba-esp32 fork is an old ESP-IDF
@@ -38,3 +81,8 @@ compile-ready means the Arduino image links against this target's current
 toolchain. uploaded means a particular board accepted the image. device-
 proven requires observing the picker, SD ROM enumeration, touch controls,
 save creation, and gameplay on the AMOLED hardware.
+
+Current state (2026-07-26): GB/GBC gameplay, audio, pause menu, save/load
+states, fast forward, and the paged picker are device-proven on the target
+board (Pokémon Blue and Kirby's Pinball Land, serial `[perf]` captures on
+record). Touch-feel and menu visuals were confirmed by hand on the device.
