@@ -31,6 +31,10 @@ constexpr bool BOOT_BUTTON_ACTIVE_LOW = true;
 
 constexpr uint8_t AMOLED_EXPANDER_I2C_ADDR = 0x20;
 constexpr uint8_t AMOLED_BRIGHTNESS = 220;
+// SH8601 QSPI clock. The library default is 40 MHz; 80 MHz halves the frame
+// wire time and survived a soak test on this panel. Drop back to 40000000 at
+// the first sign of artifacts or lockups.
+constexpr int32_t AMOLED_QSPI_HZ = 80000000;
 
 constexpr const char* APP_DIR = "/rpg-cube/apps";
 constexpr const char* APP_MANIFEST = "/rpg-cube/apps/apps.json";
