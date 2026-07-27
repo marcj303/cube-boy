@@ -15,7 +15,8 @@
 namespace {
 constexpr const char* kRomDir = "/roms";
 constexpr const char* kSaveDir = "/saves";
-constexpr uint8_t kMaxRoms = 48;
+constexpr uint8_t kMaxRoms = 96;
+constexpr uint8_t kPickerRows = 6;
 constexpr int16_t kScreenX = 24;
 constexpr int16_t kScreenY = 32;
 constexpr int16_t kScreenW = 320;
@@ -28,6 +29,7 @@ GameBoyHost gameBoy;
 String roms[kMaxRoms];
 uint8_t romCount = 0;
 uint8_t selected = 0;
+uint8_t pickerPage = 0;
 bool sdReady = false;
 bool playing = false;
 bool menuOpen = false;         // pause menu over a running game
@@ -141,6 +143,22 @@ void scanRoms() {
     if (extensionIs(name, ".gb") || extensionIs(name, ".gbc")) roms[romCount++] = name;
   }
   dir.close();
+  // Case-insensitive alphabetical order so a large library is navigable.
+  for (uint8_t i = 1; i < romCount; ++i) {
+    String key = roms[i];
+    String lowerKey = key;
+    lowerKey.toLowerCase();
+    int8_t j = i - 1;
+    while (j >= 0) {
+      String lowerJ = roms[j];
+      lowerJ.toLowerCase();
+      if (lowerJ.compareTo(lowerKey) <= 0) break;
+      roms[j + 1] = roms[j];
+      --j;
+    }
+    roms[j + 1] = key;
+  }
+  pickerPage = 0;
   Serial.printf("[rom] found %u GB/GBC ROM(s) in %s\n",
                 static_cast<unsigned>(romCount), kRomDir);
 }
@@ -167,8 +185,10 @@ void drawPicker() {
   }
   const int16_t top = 58;
   const int16_t rowH = 52;
-  const uint8_t first = selected > 5 ? selected - 5 : 0;
-  for (uint8_t row = 0; row < 6 && first + row < romCount; ++row) {
+  const uint8_t pages = (romCount + kPickerRows - 1) / kPickerRows;
+  if (pickerPage >= pages) pickerPage = pages ? pages - 1 : 0;
+  const uint8_t first = pickerPage * kPickerRows;
+  for (uint8_t row = 0; row < kPickerRows && first + row < romCount; ++row) {
     const uint8_t index = first + row;
     const int16_t y = top + row * rowH;
     const uint16_t bg = index == selected ? COLOR_ACCENT : COLOR_PANEL;
@@ -176,7 +196,16 @@ void drawPicker() {
     g.setTextSize(2); g.setTextColor(index == selected ? COLOR_BG : COLOR_TEXT, bg);
     g.setCursor(28, y + 14); g.print(roms[index]);
   }
-  display.footer("Tap a ROM to play", "BOOT: refresh");
+  if (pages > 1) {
+    drawButton(24, 374, 150, 40, "< PREV", pickerPage > 0 ? COLOR_PANEL_2 : COLOR_PANEL);
+    drawButton(194, 374, 150, 40, "NEXT >",
+               pickerPage + 1 < pages ? COLOR_PANEL_2 : COLOR_PANEL);
+    char pageInfo[24];
+    snprintf(pageInfo, sizeof(pageInfo), "Page %u/%u", pickerPage + 1, pages);
+    display.footer(pageInfo, "BOOT: refresh");
+  } else {
+    display.footer("Tap a ROM to play", "BOOT: refresh");
+  }
 }
 
 void blitFrame() {
@@ -425,6 +454,15 @@ void handleSerialConsole() {
           startSelected();
         }
       }
+    } else if (c == '+' || c == '-') {
+      if (!playing && romCount > 0) {
+        selected = (c == '+') ? (selected + 1) % romCount
+                              : (selected + romCount - 1) % romCount;
+        Serial.printf("[dbg] sel=%u %s\n", static_cast<unsigned>(selected),
+                      roms[selected].c_str());
+      }
+    } else if (c == 'x') {
+      if (!playing && selected < romCount) startSelected();
     } else if (c == 'q') {
       if (playing) exitToPicker();
     } else if (c == 'm') {
@@ -479,12 +517,21 @@ void handlePickerTap(uint16_t x, uint16_t y) {
   }
   const int16_t top = 58;
   const int16_t rowH = 52;
-  if (y >= top && y < top + 6 * rowH) {
-    const uint8_t first = selected > 5 ? selected - 5 : 0;
-    const uint8_t index = first + (y - top) / rowH;
+  if (y >= top && y < top + kPickerRows * rowH) {
+    const uint8_t index = pickerPage * kPickerRows + (y - top) / rowH;
     if (index < romCount) {
       if (index == selected) startSelected();
       else { selected = index; drawPicker(); }
+    }
+    return;
+  }
+  if (y >= 374 && y < 414) {
+    const uint8_t pages = (romCount + kPickerRows - 1) / kPickerRows;
+    if (x < 184) {
+      if (pickerPage > 0) { pickerPage--; drawPicker(); }
+    } else if (pickerPage + 1 < pages) {
+      pickerPage++;
+      drawPicker();
     }
   }
 }
