@@ -1,4 +1,4 @@
-# Puter Boy for Waveshare AMOLED 1.8
+# Cube Boy for Waveshare AMOLED 1.8
 
 The RPG campaign catalog is being replaced by a touch-first ROM launcher for
 the Waveshare ESP32-S3-Touch-AMOLED-1.8. The launcher keeps the board-specific
@@ -8,7 +8,7 @@ power management, and USB serial boot diagnostics.
 ## GB and GBC
 
 Place legally dumped, uncompressed .gb and .gbc files in the /roms directory
-at the root of a FAT32 microSD card. Puter Boy creates /saves automatically
+at the root of a FAT32 microSD card. Cube Boy creates /saves automatically
 and writes battery-backed .sav files and .state snapshots there.
 
 The screen uses an integer 2x render of the native 160x144 Game Boy image
@@ -74,10 +74,10 @@ No ROMs are included or distributed by this project.
 
 ## Console scope
 
-- **GB/GBC:** implemented with the vendored gnuboy core from Puter Boy /
+- **GB/GBC:** implemented with the vendored gnuboy core from Cube Boy /
   Cypher Boy. The core is GPLv2; its source and notices live in
   src/emulator/gnuboy/ (save states use the core's own serializer).
-- **NES:** intended next port, using Puter Boy's vendored nofrendo core and
+- **NES:** intended next port, using Cube Boy's vendored nofrendo core and
   the same ROM-picker seam. It is not yet exposed as playable in this build.
 - **GBA:** researched and **scrapped** (2026-07-26). The viable GPLv2 core is
   libretro/vba-next (the 44vba S3 port of the same core is GPL-3.0 and only
