@@ -5,10 +5,13 @@ Game Boy Color handheld. No physical buttons — everything, including the
 D-pad, runs off the touchscreen, at a locked 59.7 fps.
 
 <p align="center">
-  <img src="docs/screenshots/picker.jpg" width="220" alt="ROM picker, sorted list with GB/GBC badges">
-  <img src="docs/screenshots/gameplay-mario-tennis.jpg" width="220" alt="Mario Tennis gameplay with the touch controller">
-  <img src="docs/screenshots/pause-menu.jpg" width="220" alt="Pause menu: save/load state, volume, theme">
-  <img src="docs/screenshots/gameplay-megaman-matrix-theme.jpg" width="220" alt="Mega Man in the Matrix theme, fast-forward active">
+  <img src="docs/screenshots/picker.jpg" width="180" alt="ROM picker, sorted list with GB/GBC badges">
+  <img src="docs/screenshots/gameplay-mario-tennis.jpg" width="180" alt="Mario Tennis gameplay with the touch controller">
+  <img src="docs/screenshots/pause-menu.jpg" width="180" alt="Pause menu: save/load state, volume, theme">
+  <br>
+  <img src="docs/screenshots/gameplay-megaman-matrix-theme.jpg" width="180" alt="Mega Man in the Matrix theme, fast-forward active">
+  <img src="docs/screenshots/gameplay-kirby-pinball.jpg" width="180" alt="Kirby's Pinball Land gameplay">
+  <img src="docs/screenshots/title-pokemon-crystal-inheritance.jpg" width="180" alt="Pokémon Crystal Inheritance title screen">
 </p>
 
 ## Features
