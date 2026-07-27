@@ -31,6 +31,7 @@ class GameBoyHost {
   String savePath_;
   String status_;
   uint32_t dirtyAtMs_ = 0;
+  uint32_t lastSaveMs_ = 0;
   bool ready_ = false;
   bool loaded_ = false;
   bool savePending_ = false;

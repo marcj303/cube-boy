@@ -211,7 +211,7 @@ void drawControls() {
   drawButton(220, 356, 56, 54, "B", COLOR_WARN);
   drawButton(292, 356, 56, 54, "A", COLOR_ACCENT);
   g.setTextSize(1); g.setTextColor(COLOR_DIM, COLOR_BG);
-  g.setCursor(26, 430); g.print("BOOT: menu");
+  g.setCursor(26, 430); g.print("BOOT: SELECT / hold 3s: menu");
   g.setCursor(222, 430); g.print("tap screen: START");
 }
 
@@ -262,6 +262,7 @@ void exitToPicker() {
 // up/left/down/right/B/A/SELECT/START for 150 ms.
 uint8_t injectMask = 0;
 uint32_t injectUntilMs = 0;
+uint32_t selectUntilMs = 0;  // BOOT short press pulses SELECT until this time
 
 void handleSerialConsole() {
   while (Serial.available()) {
@@ -344,17 +345,37 @@ void romLauncherSetup() {
 void romLauncherLoop() {
   handleSerialConsole();
 
-  static bool bootWasDown = false;
+  // BOOT button state machine. During gameplay a short press (released before
+  // the hold threshold) pulses Game Boy SELECT; holding for 3 s flushes the
+  // SRAM save and returns to the picker. A short press can therefore never
+  // exit a game, and a hold never leaks a SELECT press. In the picker a short
+  // press keeps its old meaning: rescan the card.
+  static uint32_t bootDownAtMs = 0;
+  static bool bootHeld = false;
+  static bool bootConsumed = false;
+  constexpr uint32_t kBootHoldExitMs = 3000;
+  constexpr uint32_t kBootDebounceMs = 30;
+  constexpr uint32_t kSelectPulseMs = 120;  // ~7 frames so the game latches it
+
   const bool boot = bootPressed();
-  if (boot && !bootWasDown) {
+  const uint32_t bootNowMs = millis();
+  if (boot && !bootHeld) {
+    bootDownAtMs = bootNowMs;
+    bootConsumed = false;
+  }
+  if (boot && !bootConsumed && playing && bootNowMs - bootDownAtMs >= kBootHoldExitMs) {
+    bootConsumed = true;  // swallow the eventual release
+    exitToPicker();
+  }
+  if (!boot && bootHeld && !bootConsumed && bootNowMs - bootDownAtMs >= kBootDebounceMs) {
     if (playing) {
-      exitToPicker();
+      selectUntilMs = bootNowMs + kSelectPulseMs;
     } else {
       scanRoms();
       drawPicker();
     }
   }
-  bootWasDown = boot;
+  bootHeld = boot;
 
   // During gameplay, poll the touch controller at most every 8 ms (it is a
   // blocking I2C transaction chain) and latch the last button mask between
@@ -377,7 +398,9 @@ void romLauncherLoop() {
     return;
   }
 
-  gameBoy.setButtons(touchMask | injectMask);
+  uint8_t buttons = touchMask | injectMask;
+  if (static_cast<int32_t>(millis() - selectUntilMs) < 0) buttons |= GameBoyHost::kSelect;
+  gameBoy.setButtons(buttons);
   touchDown = down;
   constexpr uint32_t kFramePeriodUs = 16743;  // Game Boy's ~59.7 Hz cadence.
   static uint8_t consecSkips = 0;
