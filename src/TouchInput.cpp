@@ -97,6 +97,17 @@ bool TouchInput::read(TouchPoint* points, uint8_t maxPoints, uint8_t& pointCount
   remapTouch(rawX, rawY, points[0].x, points[0].y);
   _touchActive = true;
   pointCount = 1;
+
+  // Second contact (FT3168 tracks two): lets gameplay chord a face button
+  // with a direction. Costs 4 extra I2C reads only while two fingers are down.
+  if (fingers >= 2 && maxPoints >= 2) {
+    const int32_t raw2X = static_cast<int32_t>(touchDevice->IIC_Read_Device_Value(
+        touchDevice->Arduino_IIC_Touch::Value_Information::TOUCH2_COORDINATE_X));
+    const int32_t raw2Y = static_cast<int32_t>(touchDevice->IIC_Read_Device_Value(
+        touchDevice->Arduino_IIC_Touch::Value_Information::TOUCH2_COORDINATE_Y));
+    remapTouch(raw2X, raw2Y, points[1].x, points[1].y);
+    pointCount = 2;
+  }
   return true;
 }
 

@@ -19,8 +19,10 @@ The screen uses an integer 2x render of the native 160x144 Game Boy image
 - **Picker:** list is sorted alphabetically, six rows per page with PREV/NEXT
   page buttons (up to 96 ROMs). Tap a row to select, tap again to launch.
   BOOT press rescans the card.
-- **In game:** touch D-pad, B, A, plus small SEL and STA buttons; tapping the
-  game image sends START. Pressed buttons flash a high-contrast style.
+- **In game:** a full-width 3x2 grid of large touch buttons (B / Up / A over
+  Left / Down / Right), SEL and MENU pills in the top strip, and tapping the
+  game image sends START. Two-point multitouch lets a face button chord with
+  a direction. Pressed buttons flash a high-contrast style.
 - **BOOT short press:** pause menu — Resume, Save state, Load state,
   Volume −/+ (persisted), Sound mute (persisted), Fast forward (~2.5x, video
   draws every 6th frame, audio muted while active), Theme (ten palettes
@@ -72,10 +74,14 @@ No ROMs are included or distributed by this project.
   src/emulator/gnuboy/ (save states use the core's own serializer).
 - **NES:** intended next port, using Puter Boy's vendored nofrendo core and
   the same ROM-picker seam. It is not yet exposed as playable in this build.
-- **GBA:** research-only. The referenced mgba-esp32 fork is an old ESP-IDF
-  3.x port, not an Arduino library. It must first pass a modern ESP32-S3
-  compile, controller/display integration, and on-device frame-time test
-  before it can be advertised as supported.
+- **GBA:** researched and **scrapped** (2026-07-26). The viable GPLv2 core is
+  libretro/vba-next (the 44vba S3 port of the same core is GPL-3.0 and only
+  reached ~20 fps with frameskip on this chip class); projected ceiling on
+  the S3's Xtensa interpreter is ~25-40 emulated fps — far from the locked
+  59.7 fps the GB/GBC core delivers — and 16 MB titles (Pokémon
+  Ruby/FireRed/Emerald) cannot fit the 8 MB PSRAM or any flash partition
+  tier. Not worth degrading the experience; decision recorded so it is not
+  re-litigated without new hardware.
 - **GameCube:** out of scope for local emulation on an ESP32-S3.
 
 ## Proof labels

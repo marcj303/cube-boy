@@ -294,16 +294,19 @@ struct ControlBtn {
   const char* label;
   BtnRole role;
 };
+// Layout per the user's mockup: SEL and MENU pills in the top strip, a big
+// 3x2 grid at the bottom (B/^/A over </v/>). Tapping the game image sends
+// START, so there is no STA button; MENU is drawn separately (no pad mask).
 constexpr ControlBtn kControls[] = {
-    {GameBoyHost::kUp, 80, 334, 56, 38, "^", BtnRole::kNeutral},
-    {GameBoyHost::kLeft, 24, 378, 56, 38, "<", BtnRole::kNeutral},
-    {GameBoyHost::kDown, 80, 378, 56, 38, "v", BtnRole::kNeutral},
-    {GameBoyHost::kRight, 136, 378, 56, 38, ">", BtnRole::kNeutral},
-    {GameBoyHost::kB, 220, 346, 56, 54, "B", BtnRole::kWarn},
-    {GameBoyHost::kA, 292, 346, 56, 54, "A", BtnRole::kAccent},
-    {GameBoyHost::kSelect, 220, 406, 56, 30, "SEL", BtnRole::kNeutral},
-    {GameBoyHost::kStart, 292, 406, 56, 30, "STA", BtnRole::kNeutral},
+    {GameBoyHost::kSelect, 8, 2, 110, 28, "SEL", BtnRole::kNeutral},
+    {GameBoyHost::kB, 8, 334, 112, 54, "B", BtnRole::kWarn},
+    {GameBoyHost::kUp, 128, 334, 112, 54, "^", BtnRole::kNeutral},
+    {GameBoyHost::kA, 248, 334, 112, 54, "A", BtnRole::kAccent},
+    {GameBoyHost::kLeft, 8, 392, 112, 54, "<", BtnRole::kNeutral},
+    {GameBoyHost::kDown, 128, 392, 112, 54, "v", BtnRole::kNeutral},
+    {GameBoyHost::kRight, 248, 392, 112, 54, ">", BtnRole::kNeutral},
 };
+constexpr int16_t kMenuBtnX = 248, kMenuBtnY = 2, kMenuBtnW = 112, kMenuBtnH = 28;
 uint8_t shownButtons = 0;  // mask currently drawn pressed
 
 void drawControlButton(const ControlBtn& b, bool pressed) {
@@ -338,16 +341,15 @@ void updateControlFeedback(uint8_t now) {
 
 void drawControls() {
   auto& g = display.gfx();
+  g.fillRect(0, 0, LCD_WIDTH, 32, COLOR_BG);  // top strip: SEL / FF / MENU
   g.fillRect(0, kControlTop, LCD_WIDTH, LCD_HEIGHT - kControlTop, COLOR_BG);
   shownButtons = 0;
   for (const ControlBtn& b : kControls) drawControlButton(b, false);
-  // Hints sit right of the panel's rounded corner so nothing gets clipped.
-  g.setTextSize(1); g.setTextColor(COLOR_DIM, COLOR_BG);
-  g.setCursor(52, 430); g.print("BOOT: menu");
-  g.setCursor(52, 440); g.print("hold 3s: quit");
+  drawButton(kMenuBtnX, kMenuBtnY, kMenuBtnW, kMenuBtnH, "MENU");
   if (fastForward) {
+    g.setTextSize(1);
     g.setTextColor(COLOR_WARN, COLOR_BG);
-    g.setCursor(190, 435); g.print("FF");
+    g.setCursor(172, 12); g.print("FF");
   }
 }
 
@@ -376,16 +378,21 @@ void startSelected() {
 }
 
 uint8_t gameButtonsFromTouch(uint16_t x, uint16_t y) {
-  if (y < kControlTop) return GameBoyHost::kStart;  // tap the screen = START
-  if (y < 378 && x >= 80 && x < 136) return GameBoyHost::kUp;
-  if (y >= 378 && x >= 24 && x < 80) return GameBoyHost::kLeft;
-  if (y >= 378 && x >= 80 && x < 136) return GameBoyHost::kDown;
-  if (y >= 378 && x >= 136 && x < 192) return GameBoyHost::kRight;
-  if (y < 404 && x >= 220 && x < 276) return GameBoyHost::kB;
-  if (y < 404 && x >= 292 && x < 348) return GameBoyHost::kA;
-  if (y >= 404 && x >= 220 && x < 276) return GameBoyHost::kSelect;
-  if (y >= 404 && x >= 292 && x < 348) return GameBoyHost::kStart;
-  return 0;
+  if (y < 32) {
+    if (x < 128) return GameBoyHost::kSelect;
+    return 0;  // MENU zone handled on the press edge, not as a pad button
+  }
+  if (y < kControlTop) return GameBoyHost::kStart;  // tap the game image = START
+  const uint8_t col = x < 124 ? 0 : (x < 244 ? 1 : 2);
+  if (y < 392) {  // top grid row: B ^ A
+    return col == 0 ? GameBoyHost::kB : (col == 1 ? GameBoyHost::kUp : GameBoyHost::kA);
+  }
+  return col == 0 ? GameBoyHost::kLeft
+                  : (col == 1 ? GameBoyHost::kDown : GameBoyHost::kRight);
+}
+
+bool touchInMenuButton(uint16_t x, uint16_t y) {
+  return y < 32 && x >= kMenuBtnX;
 }
 
 bool bootPressed() {
@@ -730,24 +737,42 @@ void romLauncherLoop() {
   // polls so held buttons stay asserted.
   static uint32_t lastTouchPollMs = 0;
   static uint8_t touchMask = 0;
-  TouchPoint point;
+  TouchPoint points[2];
   uint8_t count = 0;
   bool down = touchDown;
   const uint32_t touchNowMs = millis();
   const bool gameActive = playing && !menuOpen;
   if (!gameActive || touchNowMs - lastTouchPollMs >= 8) {
     lastTouchPollMs = touchNowMs;
-    down = touch.read(&point, 1, count) && count > 0;
-    touchMask = (gameActive && down) ? gameButtonsFromTouch(point.x, point.y) : 0;
+    // Gameplay reads two contacts so a face button can be chorded with a
+    // direction (or a second finger can tap the screen for START).
+    down = touch.read(points, gameActive ? 2 : 1, count) && count > 0;
+    uint8_t mask = 0;
+    if (gameActive && down) {
+      for (uint8_t i = 0; i < count; ++i) {
+        mask |= gameButtonsFromTouch(points[i].x, points[i].y);
+      }
+    }
+    touchMask = mask;
+    if (gameActive && down && !touchDown) {
+      for (uint8_t i = 0; i < count; ++i) {
+        if (touchInMenuButton(points[i].x, points[i].y)) {
+          openPauseMenu();
+          touchMask = 0;
+          touchDown = true;  // swallow this press so it can't also menu-tap
+          break;
+        }
+      }
+    }
   }
   if (!playing) {
-    if (down && !touchDown) handlePickerTap(point.x, point.y);
+    if (down && !touchDown) handlePickerTap(points[0].x, points[0].y);
     touchDown = down;
     delay(12);
     return;
   }
   if (menuOpen) {
-    if (down && !touchDown) handleMenuTap(point.x, point.y);
+    if (down && !touchDown) handleMenuTap(points[0].x, points[0].y);
     touchDown = down;
     delay(12);
     return;
