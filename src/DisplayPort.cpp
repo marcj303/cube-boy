@@ -70,6 +70,10 @@ void ArduinoGfxBridge::drawFastHLine(int16_t x, int16_t y, int16_t w, uint16_t c
 
 bool DisplayPort::begin() {
   Wire.begin(PIN_TOUCH_SDA, PIN_TOUCH_SCL);
+  // Fast-mode I2C: every bus peer (FT3168 touch, XCA9554, AXP2101, PCF85063,
+  // QMI8658, ES8311) supports 400 kHz, and touch polling during gameplay is
+  // otherwise a ~2 ms blocking tax per poll at the 100 kHz default.
+  Wire.setClock(400000);
   if (!_expander.begin(AMOLED_EXPANDER_I2C_ADDR, &Wire)) {
     Serial.println("[display] XCA9554 not found; trying AMOLED init anyway");
   } else {

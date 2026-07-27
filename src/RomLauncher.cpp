@@ -356,9 +356,20 @@ void romLauncherLoop() {
   }
   bootWasDown = boot;
 
+  // During gameplay, poll the touch controller at most every 8 ms (it is a
+  // blocking I2C transaction chain) and latch the last button mask between
+  // polls so held buttons stay asserted.
+  static uint32_t lastTouchPollMs = 0;
+  static uint8_t touchMask = 0;
   TouchPoint point;
   uint8_t count = 0;
-  const bool down = touch.read(&point, 1, count) && count > 0;
+  bool down = touchDown;
+  const uint32_t touchNowMs = millis();
+  if (!playing || touchNowMs - lastTouchPollMs >= 8) {
+    lastTouchPollMs = touchNowMs;
+    down = touch.read(&point, 1, count) && count > 0;
+    touchMask = (playing && down) ? gameButtonsFromTouch(point.x, point.y) : 0;
+  }
   if (!playing) {
     if (down && !touchDown) handlePickerTap(point.x, point.y);
     touchDown = down;
@@ -366,7 +377,7 @@ void romLauncherLoop() {
     return;
   }
 
-  gameBoy.setButtons((down ? gameButtonsFromTouch(point.x, point.y) : 0) | injectMask);
+  gameBoy.setButtons(touchMask | injectMask);
   touchDown = down;
   constexpr uint32_t kFramePeriodUs = 16743;  // Game Boy's ~59.7 Hz cadence.
   static uint8_t consecSkips = 0;
