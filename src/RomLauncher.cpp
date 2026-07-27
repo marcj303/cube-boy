@@ -4,6 +4,7 @@
 #include <esp_heap_caps.h>
 #include <esp_system.h>
 
+#include "AudioOut.h"
 #include "BoardConfig.h"
 #include "DisplayPort.h"
 #include "GameBoyHost.h"
@@ -46,9 +47,19 @@ void reportPerf() {
   const uint32_t elapsed = nowMs - perf.windowStartMs;
   if (elapsed < 1000) return;
   const uint16_t frames = perf.drawn ? perf.drawn : 1;
+  char aud[48];
+  if (AudioOut::available()) {
+    uint32_t p = 0, d = 0, u = 0;
+    AudioOut::stats(p, d, u);
+    snprintf(aud, sizeof(aud), "aud p=%lu d=%lu u=%lu",
+             static_cast<unsigned long>(p), static_cast<unsigned long>(d),
+             static_cast<unsigned long>(u));
+  } else {
+    snprintf(aud, sizeof(aud), "aud=off");
+  }
   Serial.printf(
       "[perf] fps=%lu.%lu drawn=%u skip=%u reb=%u emu=%lu.%lums scale=%lu.%lums "
-      "present=%lu.%lums frame=%lu.%lums iheap=%u\n",
+      "present=%lu.%lums frame=%lu.%lums %s iheap=%u\n",
       static_cast<unsigned long>((perf.drawn * 1000u) / elapsed),
       static_cast<unsigned long>(((perf.drawn * 10000u) / elapsed) % 10),
       perf.drawn, perf.skipped, perf.rebase,
@@ -60,6 +71,7 @@ void reportPerf() {
       static_cast<unsigned long>((perf.presentUs / frames / 100) % 10),
       static_cast<unsigned long>(perf.frameUs / frames / 1000),
       static_cast<unsigned long>((perf.frameUs / frames / 100) % 10),
+      aud,
       static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)));
   perf = PerfStats{};
   perf.windowStartMs = nowMs;
@@ -230,6 +242,7 @@ void startSelected() {
   nextFrameUs = micros();
   perf = PerfStats{};
   perf.windowStartMs = millis();
+  AudioOut::startStream();
   display.clear();
   drawControls();
 }
@@ -329,12 +342,16 @@ void romLauncherSetup() {
   display.begin();
   touch.begin();
   WaveshareAmoled::Sensors::begin();
-  // Keep the board's ES8311 path alive for launcher feedback and future
-  // emulator PCM output. Failure is non-fatal: a silent handheld still boots.
-  if (WaveshareAmoled::Sensors::Audio::begin()) {
+  // Bring up the ES8311 path at gnuboy's exact rate; the same bus carries the
+  // launcher beep and emulator PCM. Failure is non-fatal: a silent handheld
+  // still boots, and AudioOut::begin() then leaves the audio callback unset.
+  if (WaveshareAmoled::Sensors::Audio::begin(32768)) {
     WaveshareAmoled::Sensors::Audio::setVolume(70);
     WaveshareAmoled::Sensors::Audio::beep();
+  } else {
+    Serial.println("[audio] ES8311 init failed; running silent");
   }
+  AudioOut::begin();
   mountCard();
   scanRoms();
   gameBoy.begin();
@@ -402,6 +419,7 @@ void romLauncherLoop() {
   if (static_cast<int32_t>(millis() - selectUntilMs) < 0) buttons |= GameBoyHost::kSelect;
   gameBoy.setButtons(buttons);
   touchDown = down;
+  AudioOut::pump();
   constexpr uint32_t kFramePeriodUs = 16743;  // Game Boy's ~59.7 Hz cadence.
   static uint8_t consecSkips = 0;
   const uint32_t now = micros();

@@ -419,6 +419,10 @@ namespace Audio {
 
 bool available() { return g_audioReady; }
 
+i2s_chan_handle_t pcmTxHandle() {
+  return g_audioReady ? g_i2s.txChan() : nullptr;
+}
+
 bool begin(uint32_t sampleRate) {
   if (g_audioStarted && g_audioRate == sampleRate) return g_audioReady;
   if (g_audioStarted) end();

@@ -15,6 +15,8 @@
 #include <Arduino.h>
 #include <Wire.h>
 
+#include "driver/i2s_types.h"  // i2s_chan_handle_t for Audio::pcmTxHandle()
+
 namespace WaveshareAmoled {
 namespace Sensors {
 
@@ -115,6 +117,12 @@ bool playWavFile(const char* path);
 bool startRecordWav(const char* path, uint32_t sampleRate = 16000);
 void stopRecord();
 bool isRecording();
+
+// Raw I2S TX channel for continuous PCM streaming (e.g. emulator audio).
+// nullptr until begin() has succeeded. Callers use i2s_channel_write()
+// directly with their own timeout; the format is whatever begin() set up
+// (16-bit stereo at the begin() sample rate).
+i2s_chan_handle_t pcmTxHandle();
 
 // Speaker volume 0..100 (see Es8311::kUnityVolumePercent for the unity/boost
 // split) and mic ADC gain 0..7 (6 dB steps).

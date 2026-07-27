@@ -1,5 +1,6 @@
 #include "GameBoyHost.h"
 
+#include "AudioOut.h"
 #include "esp_heap_caps.h"
 
 extern "C" {
@@ -7,9 +8,15 @@ extern "C" {
 }
 
 namespace {
-constexpr uint32_t kSampleRate = 32000;
-constexpr size_t kSoundScratchSamples = 1024;
+// 2^21 / 64 exactly — the only rate where gnuboy's integer cycles-per-sample
+// divider is exact, so pitch is true and emulator/I2S clocks barely drift.
+constexpr uint32_t kSampleRate = 32768;
+// One frame produces ~1098 int16 samples; sized above that so the callback
+// fires once per frame from gnuboy_run's tail, not mid-frame on overflow.
+constexpr size_t kSoundScratchSamples = 2048;
 constexpr uint32_t kSaveDebounceMs = 2000;
+
+void audioTrampoline(void* buf, size_t len) { AudioOut::onSamples(buf, len); }
 // Floor between periodic SRAM flushes so always-dirty carts (RTC games mark
 // SRAM dirty continuously) don't hammer the SD card every debounce period.
 constexpr uint32_t kSaveMinIntervalMs = 30000;
@@ -26,9 +33,11 @@ bool GameBoyHost::begin() {
     return false;
   }
   memset(frame_, 0, kWidth * kHeight * sizeof(uint16_t));
-  // A valid mixer target is required even while emulated audio is intentionally
-  // silent. Board audio remains available to the launcher through its ES8311 HAL.
-  if (gnuboy_init(kSampleRate, GB_AUDIO_STEREO_S16, GB_PIXEL_565_LE, nullptr, nullptr) != 0) {
+  // Emulated audio flows through AudioOut when board audio came up; otherwise
+  // the callback stays NULL and gnuboy mixes into the scratch silently
+  // (failure-soft: a mute handheld still plays).
+  if (gnuboy_init(kSampleRate, GB_AUDIO_STEREO_S16, GB_PIXEL_565_LE, nullptr,
+                  AudioOut::available() ? &audioTrampoline : nullptr) != 0) {
     status_ = "gnuboy initialization failed";
     return false;
   }
