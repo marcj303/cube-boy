@@ -1,12 +1,41 @@
 # Cube Boy
 
-Cube Boy turns a Waveshare ESP32-S3-Touch-AMOLED-1.8 into a touch-first Game
-Boy / Game Boy Color handheld: SH8601 AMOLED output, FT3168 touch controls,
-SD-card ROM picker, ES8311 audio, battery/power management, and a USB serial
-debug console.
+Cube Boy turns a Waveshare ESP32-S3-Touch-AMOLED-1.8 into a pocket Game Boy /
+Game Boy Color handheld. No physical buttons — everything, including the
+D-pad, runs off the touchscreen, at a locked 59.7 fps.
 
-See [CUBE-BOY.md](CUBE-BOY.md) for controls, measured performance, the serial
-console commands, and device-proven state.
+<p align="center">
+  <img src="docs/screenshots/picker.jpg" width="220" alt="ROM picker, sorted list with GB/GBC badges">
+  <img src="docs/screenshots/gameplay-mario-tennis.jpg" width="220" alt="Mario Tennis gameplay with the touch controller">
+  <img src="docs/screenshots/pause-menu.jpg" width="220" alt="Pause menu: save/load state, volume, theme">
+  <img src="docs/screenshots/gameplay-megaman-matrix-theme.jpg" width="220" alt="Mega Man in the Matrix theme, fast-forward active">
+</p>
+
+## Features
+
+- **Full-speed GB/GBC emulation** — 59.7 fps, measured and held steady on
+  real hardware (not a compile-time claim).
+- **Touch controller** — a big 3x2 button grid (B / Up / A, Left / Down /
+  Right) plus SEL and MENU pills, with two-finger chording so you can hold a
+  face button while steering.
+- **Pause menu** — resume, save state, load state, volume, mute, fast
+  forward, and a theme picker, all without leaving the game.
+- **10 color themes** — dark and light palettes, switchable live, applied
+  across the picker, menu, and in-game chrome.
+- **Fast forward** — roughly 2.5x speed for grinding through slow menus.
+- **Save states + battery saves** — both persist to the microSD card
+  per-ROM.
+- **Sorted, paged ROM picker** — alphabetical list with GB/GBC badges, up to
+  96 ROMs.
+- **Real audio** — Game Boy sound through the onboard speaker, tuned to the
+  emulator's exact native sample rate.
+- **USB serial console** — bench-drive the whole device (pick a ROM, press
+  buttons, save/load state, watch live performance) without touching the
+  screen.
+
+For controls in detail, measured performance data, the serial console
+command reference, and hardware/firmware internals, see
+**[CUBE-BOY.md](CUBE-BOY.md)**.
 
 ## Build & Flash
 
@@ -23,17 +52,6 @@ Requires `arduino-cli` with the `esp32:esp32` core installed (see
 - Board: Waveshare ESP32-S3-Touch-AMOLED-1.8
 - Flash: 16 MB, OPI PSRAM, custom partition scheme (`partitions.csv`)
 - Serial: 115200 baud
-
-## Repo Layout
-
-- `rpg-cube.ino` + `src/` — the firmware. `src/emulator/gnuboy/` is the
-  vendored GPLv2 gnuboy core (keep its notices intact).
-- `libraries/WaveshareAmoledSensors` — onboard sensor/audio HAL (battery,
-  RTC, IMU, ES8311).
-- `libraries/Arduino_DriveBus`, `GFX_Library_for_Arduino`, etc. — bundled
-  Waveshare/Arduino display and touch drivers.
-- `tools/` — build, flash, and boot-safety check scripts.
-- `partitions.csv` — the flash partition table.
 
 ## No ROMs included
 

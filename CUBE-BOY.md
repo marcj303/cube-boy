@@ -1,9 +1,23 @@
 # Cube Boy for Waveshare AMOLED 1.8
 
-The RPG campaign catalog is being replaced by a touch-first ROM launcher for
-the Waveshare ESP32-S3-Touch-AMOLED-1.8. The launcher keeps the board-specific
-hardware work: SH8601 AMOLED output, FT3168 touch, SD_MMC, ES8311 audio,
-power management, and USB serial boot diagnostics.
+Technical reference for Cube Boy: controls, audio, measured performance, the
+serial console, console scope, and repo layout. For a features overview and
+screenshots, see [README.md](README.md).
+
+Cube Boy is a touch-first ROM launcher and GB/GBC emulator for the Waveshare
+ESP32-S3-Touch-AMOLED-1.8, covering SH8601 AMOLED output, FT3168 touch,
+SD_MMC, ES8311 audio, power management, and USB serial boot diagnostics.
+
+## Repo Layout
+
+- `rpg-cube.ino` + `src/` — the firmware. `src/emulator/gnuboy/` is the
+  vendored GPLv2 gnuboy core (keep its notices intact).
+- `libraries/WaveshareAmoledSensors` — onboard sensor/audio HAL (battery,
+  RTC, IMU, ES8311).
+- `libraries/Arduino_DriveBus`, `GFX_Library_for_Arduino`, etc. — bundled
+  Waveshare/Arduino display and touch drivers.
+- `tools/` — build, flash, and boot-safety check scripts.
+- `partitions.csv` — the flash partition table.
 
 ## GB and GBC
 
