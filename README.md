@@ -52,7 +52,7 @@ Requires `arduino-cli` with the `esp32:esp32` core installed (see
 
 ## Hardware
 
-- Board: Waveshare ESP32-S3-Touch-AMOLED-1.8
+- Board: [Waveshare ESP32-S3-Touch-AMOLED-1.8](https://amzn.to/3Tdvasb)
 - Flash: 16 MB, OPI PSRAM, custom partition scheme (`partitions.csv`)
 - Serial: 115200 baud
 
