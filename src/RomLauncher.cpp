@@ -35,6 +35,7 @@ bool touchDown = false;
 uint32_t nextFrameUs = 0;
 String statePath;              // save-state slot for the running ROM
 const char* menuStatus = nullptr;
+bool fastForward = false;      // uncapped emulation, sparse draws, muted audio
 uint8_t soundVol = 70;         // persisted in NVS wamoledos/soundVol
 bool soundMuted = false;       // persisted in NVS wamoledos/soundMute
 
@@ -233,6 +234,10 @@ void drawControls() {
   g.setTextSize(1); g.setTextColor(COLOR_DIM, COLOR_BG);
   g.setCursor(26, 430); g.print("BOOT: menu");
   g.setCursor(26, 440); g.print("hold 3s: quit");
+  if (fastForward) {
+    g.setTextColor(COLOR_WARN, COLOR_BG);
+    g.setCursor(190, 435); g.print("FF");
+  }
 }
 
 void startSelected() {
@@ -249,6 +254,8 @@ void startSelected() {
   statePath = String("/sdcard") + kSaveDir + "/" + base + ".state";
   playing = true;
   menuOpen = false;
+  fastForward = false;
+  AudioOut::setDiscard(false);
   nextFrameUs = micros();
   perf = PerfStats{};
   perf.windowStartMs = millis();
@@ -278,6 +285,8 @@ void exitToPicker() {
   gameBoy.stop();  // flushes pending SRAM
   playing = false;
   menuOpen = false;
+  fastForward = false;
+  AudioOut::setDiscard(false);
   scanRoms();
   drawPicker();
 }
@@ -296,28 +305,31 @@ void saveSoundPrefs() {
   prefs.end();
 }
 
+constexpr int16_t kMenuTop = 58;
+constexpr int16_t kMenuRowH = 46;
+constexpr uint8_t kMenuRows = 7;
+
 void drawPauseMenu() {
   display.clear();
   display.header("Paused", "menu");
   auto& g = display.gfx();
-  const int16_t top = 58;
-  const int16_t rowH = 52;
   char volRow[28];
   snprintf(volRow, sizeof(volRow), "-   Volume %u%%   +", soundVol);
-  const char* rows[6] = {
+  const char* rows[kMenuRows] = {
       "Resume",
       "Save state",
       "Load state",
       volRow,
       soundMuted ? "Sound: muted" : "Sound: on",
+      fastForward ? "Fast forward: on" : "Fast forward: off",
       "Exit to ROM list",
   };
-  for (uint8_t row = 0; row < 6; ++row) {
-    const int16_t y = top + row * rowH;
-    g.fillRoundRect(16, y, 336, 44, 9, COLOR_PANEL);
+  for (uint8_t row = 0; row < kMenuRows; ++row) {
+    const int16_t y = kMenuTop + row * kMenuRowH;
+    g.fillRoundRect(16, y, 336, 40, 9, COLOR_PANEL);
     g.setTextSize(2);
     g.setTextColor(COLOR_TEXT, COLOR_PANEL);
-    g.setCursor(28, y + 14);
+    g.setCursor(28, y + 12);
     g.print(rows[row]);
   }
   display.footer(menuStatus ? menuStatus : "Tap an option",
@@ -328,6 +340,12 @@ void openPauseMenu() {
   menuOpen = true;
   menuStatus = nullptr;
   drawPauseMenu();
+}
+
+void setFastForward(bool on) {
+  fastForward = on;
+  AudioOut::setDiscard(on);
+  if (!on) AudioOut::startStream();  // resync the audio clock after silence
 }
 
 void closeMenuResume() {
@@ -342,10 +360,8 @@ void closeMenuResume() {
 }
 
 void handleMenuTap(uint16_t x, uint16_t y) {
-  const int16_t top = 58;
-  const int16_t rowH = 52;
-  if (y < top || y >= top + 6 * rowH) return;
-  switch ((y - top) / rowH) {
+  if (y < kMenuTop || y >= kMenuTop + kMenuRows * kMenuRowH) return;
+  switch ((y - kMenuTop) / kMenuRowH) {
     case 0:
       closeMenuResume();
       break;
@@ -381,6 +397,10 @@ void handleMenuTap(uint16_t x, uint16_t y) {
       drawPauseMenu();
       break;
     case 5:
+      setFastForward(!fastForward);
+      drawPauseMenu();
+      break;
+    case 6:
       exitToPicker();
       break;
   }
@@ -410,6 +430,11 @@ void handleSerialConsole() {
     } else if (c == 'm') {
       if (playing) {
         if (menuOpen) closeMenuResume(); else openPauseMenu();
+      }
+    } else if (c == 'f') {
+      if (playing) {
+        setFastForward(!fastForward);
+        Serial.printf("[dbg] fastForward=%d\n", fastForward);
       }
     } else if (c == 'S') {
       if (playing) {
@@ -565,6 +590,25 @@ void romLauncherLoop() {
   constexpr uint32_t kFramePeriodUs = 16743;  // Game Boy's ~59.7 Hz cadence.
   static uint8_t consecSkips = 0;
   const uint32_t now = micros();
+  if (fastForward) {
+    // Uncapped: emulate flat-out, draw every 6th frame, audio discarded.
+    static uint8_t ffPhase = 0;
+    const bool draw = (ffPhase++ % 6) == 0;
+    const uint32_t t0 = micros();
+    gameBoy.runFrame(draw);
+    perf.emuUs += micros() - t0;
+    if (draw) {
+      blitFrame();
+      perf.drawn++;
+    } else {
+      perf.skipped++;
+    }
+    gameBoy.tickSave();
+    perf.frameUs += micros() - t0;
+    nextFrameUs = micros() + kFramePeriodUs;  // clean handoff when FF ends
+    reportPerf();
+    return;
+  }
   if (static_cast<int32_t>(now - nextFrameUs) >= 0) {
     const int32_t lag = static_cast<int32_t>(now - nextFrameUs);
     nextFrameUs += kFramePeriodUs;

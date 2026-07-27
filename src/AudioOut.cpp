@@ -16,6 +16,7 @@ uint32_t pushed = 0, dropped = 0, underruns = 0;
 int64_t queuedFrames = 0;  // stereo frames accepted by the DMA
 int64_t clockStartUs = 0;
 bool starved = false;
+bool discard = false;
 }  // namespace
 
 bool AudioOut::begin() {
@@ -27,8 +28,10 @@ bool AudioOut::begin() {
 
 bool AudioOut::available() { return ready; }
 
+void AudioOut::setDiscard(bool on) { discard = on; }
+
 void AudioOut::onSamples(void* buf, size_t len) {  // called from inside gnuboy_run
-  if (!ready || len == 0) return;
+  if (!ready || discard || len == 0) return;
   const int16_t* s = static_cast<const int16_t*>(buf);
   if (len > kRingSamples) {  // pathological burst: keep only the newest ringful
     dropped += len - kRingSamples;
@@ -47,7 +50,7 @@ void AudioOut::onSamples(void* buf, size_t len) {  // called from inside gnuboy_
 }
 
 void AudioOut::pump() {
-  if (!ready) return;
+  if (!ready || discard) return;
   while (head != tail) {
     const uint32_t idx = tail & (kRingSamples - 1);
     const uint32_t contiguous = min(head - tail, kRingSamples - idx);

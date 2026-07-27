@@ -20,6 +20,9 @@ bool available();
 void onSamples(void* buf, size_t len);
 // Call every loop iteration while a game runs.
 void pump();
+// Discard incoming samples without counting them as drops (fast-forward:
+// audio at >1x would be garbage, so it goes silent instead).
+void setDiscard(bool on);
 // Reset the ring and prefill the DMA with a little silence at game start so
 // playback begins with latency headroom instead of an immediate underrun.
 void startStream();
