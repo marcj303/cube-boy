@@ -86,6 +86,16 @@ void GameBoyHost::runFrame(bool draw) {
   }
 }
 
+bool GameBoyHost::saveState(const char* path) {
+  if (!loaded_ || !path || !path[0]) return false;
+  return gnuboy_save_state(path) == 0;
+}
+
+bool GameBoyHost::loadState(const char* path) {
+  if (!loaded_ || !path || !path[0]) return false;
+  return gnuboy_load_state(path) == 0;
+}
+
 void GameBoyHost::setButtons(uint8_t buttons) {
   if (ready_) gnuboy_set_pad(buttons);
 }

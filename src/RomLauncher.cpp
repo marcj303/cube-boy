@@ -1,5 +1,6 @@
 #include "RomLauncher.h"
 
+#include <Preferences.h>
 #include <SD_MMC.h>
 #include <esp_heap_caps.h>
 #include <esp_system.h>
@@ -29,8 +30,13 @@ uint8_t romCount = 0;
 uint8_t selected = 0;
 bool sdReady = false;
 bool playing = false;
+bool menuOpen = false;         // pause menu over a running game
 bool touchDown = false;
 uint32_t nextFrameUs = 0;
+String statePath;              // save-state slot for the running ROM
+const char* menuStatus = nullptr;
+uint8_t soundVol = 70;         // persisted in NVS wamoledos/soundVol
+bool soundMuted = false;       // persisted in NVS wamoledos/soundMute
 
 // Per-second frame instrumentation. All accumulators are microseconds except
 // the counters; reported once per second so the serial link never becomes the
@@ -220,11 +226,13 @@ void drawControls() {
   drawButton(24, 378, 56, 38, "<");
   drawButton(80, 378, 56, 38, "v");
   drawButton(136, 378, 56, 38, ">");
-  drawButton(220, 356, 56, 54, "B", COLOR_WARN);
-  drawButton(292, 356, 56, 54, "A", COLOR_ACCENT);
+  drawButton(220, 346, 56, 54, "B", COLOR_WARN);
+  drawButton(292, 346, 56, 54, "A", COLOR_ACCENT);
+  drawButton(220, 406, 56, 30, "SEL");
+  drawButton(292, 406, 56, 30, "STA");
   g.setTextSize(1); g.setTextColor(COLOR_DIM, COLOR_BG);
-  g.setCursor(26, 430); g.print("BOOT: SELECT / hold 3s: menu");
-  g.setCursor(222, 430); g.print("tap screen: START");
+  g.setCursor(26, 430); g.print("BOOT: menu");
+  g.setCursor(26, 440); g.print("hold 3s: quit");
 }
 
 void startSelected() {
@@ -238,7 +246,9 @@ void startSelected() {
     display.message("ROM load failed", gameBoy.status().c_str(), COLOR_BAD);
     return;
   }
+  statePath = String("/sdcard") + kSaveDir + "/" + base + ".state";
   playing = true;
+  menuOpen = false;
   nextFrameUs = micros();
   perf = PerfStats{};
   perf.windowStartMs = millis();
@@ -248,13 +258,15 @@ void startSelected() {
 }
 
 uint8_t gameButtonsFromTouch(uint16_t x, uint16_t y) {
-  if (y < kControlTop) return GameBoyHost::kStart;
+  if (y < kControlTop) return GameBoyHost::kStart;  // tap the screen = START
   if (y < 378 && x >= 80 && x < 136) return GameBoyHost::kUp;
   if (y >= 378 && x >= 24 && x < 80) return GameBoyHost::kLeft;
   if (y >= 378 && x >= 80 && x < 136) return GameBoyHost::kDown;
   if (y >= 378 && x >= 136 && x < 192) return GameBoyHost::kRight;
-  if (x >= 220 && x < 276) return GameBoyHost::kB;
-  if (x >= 292 && x < 348) return GameBoyHost::kA;
+  if (y < 404 && x >= 220 && x < 276) return GameBoyHost::kB;
+  if (y < 404 && x >= 292 && x < 348) return GameBoyHost::kA;
+  if (y >= 404 && x >= 220 && x < 276) return GameBoyHost::kSelect;
+  if (y >= 404 && x >= 292 && x < 348) return GameBoyHost::kStart;
   return 0;
 }
 
@@ -265,17 +277,122 @@ bool bootPressed() {
 void exitToPicker() {
   gameBoy.stop();  // flushes pending SRAM
   playing = false;
+  menuOpen = false;
   scanRoms();
   drawPicker();
 }
 
+// ---- Pause menu (BOOT short press during gameplay) -------------------------
+
+void applyVolume() {
+  WaveshareAmoled::Sensors::Audio::setVolume(soundMuted ? 0 : soundVol);
+}
+
+void saveSoundPrefs() {
+  Preferences prefs;
+  prefs.begin("wamoledos", false);
+  prefs.putUChar("soundVol", soundVol);
+  prefs.putBool("soundMute", soundMuted);
+  prefs.end();
+}
+
+void drawPauseMenu() {
+  display.clear();
+  display.header("Paused", "menu");
+  auto& g = display.gfx();
+  const int16_t top = 58;
+  const int16_t rowH = 52;
+  char volRow[28];
+  snprintf(volRow, sizeof(volRow), "-   Volume %u%%   +", soundVol);
+  const char* rows[6] = {
+      "Resume",
+      "Save state",
+      "Load state",
+      volRow,
+      soundMuted ? "Sound: muted" : "Sound: on",
+      "Exit to ROM list",
+  };
+  for (uint8_t row = 0; row < 6; ++row) {
+    const int16_t y = top + row * rowH;
+    g.fillRoundRect(16, y, 336, 44, 9, COLOR_PANEL);
+    g.setTextSize(2);
+    g.setTextColor(COLOR_TEXT, COLOR_PANEL);
+    g.setCursor(28, y + 14);
+    g.print(rows[row]);
+  }
+  display.footer(menuStatus ? menuStatus : "Tap an option",
+                 "BOOT: resume");
+}
+
+void openPauseMenu() {
+  menuOpen = true;
+  menuStatus = nullptr;
+  drawPauseMenu();
+}
+
+void closeMenuResume() {
+  menuOpen = false;
+  display.clear();
+  drawControls();
+  blitFrame();                // restore the paused game image
+  nextFrameUs = micros();     // rebase pacing after the pause
+  perf = PerfStats{};
+  perf.windowStartMs = millis();
+  AudioOut::startStream();    // drop stale queued audio, prefill headroom
+}
+
+void handleMenuTap(uint16_t x, uint16_t y) {
+  const int16_t top = 58;
+  const int16_t rowH = 52;
+  if (y < top || y >= top + 6 * rowH) return;
+  switch ((y - top) / rowH) {
+    case 0:
+      closeMenuResume();
+      break;
+    case 1:
+      menuStatus = gameBoy.saveState(statePath.c_str()) ? "State saved"
+                                                        : "State save failed";
+      drawPauseMenu();
+      break;
+    case 2:
+      if (gameBoy.loadState(statePath.c_str())) {
+        closeMenuResume();
+      } else {
+        menuStatus = "No saved state";
+        drawPauseMenu();
+      }
+      break;
+    case 3:
+      if (x < LCD_WIDTH / 2) {
+        soundVol = soundVol < 10 ? 0 : soundVol - 10;
+      } else {
+        soundVol = soundVol > 90 ? 100 : soundVol + 10;
+      }
+      if (soundVol > 0) soundMuted = false;
+      saveSoundPrefs();
+      applyVolume();
+      WaveshareAmoled::Sensors::Audio::beep();
+      drawPauseMenu();
+      break;
+    case 4:
+      soundMuted = !soundMuted;
+      saveSoundPrefs();
+      applyVolume();
+      drawPauseMenu();
+      break;
+    case 5:
+      exitToPicker();
+      break;
+  }
+}
+
 // Serial debug console for bench verification: launch ROMs and pulse Game Boy
 // buttons without touching the screen. Digits start a ROM by index, 'q' quits
-// to the picker, 'i' lists state, w/a/s/d/j/k/g/h pulse
+// to the picker, 'i' lists state, 'm' toggles the pause menu, 'S'/'L' save and
+// load the state slot, and w/a/s/d/j/k/g/h pulse
 // up/left/down/right/B/A/SELECT/START for 150 ms.
 uint8_t injectMask = 0;
 uint32_t injectUntilMs = 0;
-uint32_t selectUntilMs = 0;  // BOOT short press pulses SELECT until this time
 
 void handleSerialConsole() {
   while (Serial.available()) {
@@ -290,6 +407,20 @@ void handleSerialConsole() {
       }
     } else if (c == 'q') {
       if (playing) exitToPicker();
+    } else if (c == 'm') {
+      if (playing) {
+        if (menuOpen) closeMenuResume(); else openPauseMenu();
+      }
+    } else if (c == 'S') {
+      if (playing) {
+        Serial.printf("[dbg] saveState: %s\n",
+                      gameBoy.saveState(statePath.c_str()) ? "ok" : "FAILED");
+      }
+    } else if (c == 'L') {
+      if (playing) {
+        Serial.printf("[dbg] loadState: %s\n",
+                      gameBoy.loadState(statePath.c_str()) ? "ok" : "FAILED");
+      }
     } else if (c == 'i') {
       Serial.printf("[dbg] playing=%d roms=%u sel=%u\n", playing,
                     static_cast<unsigned>(romCount), static_cast<unsigned>(selected));
@@ -342,12 +473,20 @@ void romLauncherSetup() {
   display.begin();
   touch.begin();
   WaveshareAmoled::Sensors::begin();
+  {
+    Preferences prefs;
+    prefs.begin("wamoledos", true);
+    soundVol = prefs.getUChar("soundVol", 70);
+    if (soundVol > 100) soundVol = 100;
+    soundMuted = prefs.getBool("soundMute", false);
+    prefs.end();
+  }
   // Bring up the ES8311 path at gnuboy's exact rate; the same bus carries the
   // launcher beep and emulator PCM. Failure is non-fatal: a silent handheld
   // still boots, and AudioOut::begin() then leaves the audio callback unset.
   if (WaveshareAmoled::Sensors::Audio::begin(32768)) {
-    WaveshareAmoled::Sensors::Audio::setVolume(70);
-    WaveshareAmoled::Sensors::Audio::beep();
+    applyVolume();
+    if (!soundMuted) WaveshareAmoled::Sensors::Audio::beep();
   } else {
     Serial.println("[audio] ES8311 init failed; running silent");
   }
@@ -363,16 +502,14 @@ void romLauncherLoop() {
   handleSerialConsole();
 
   // BOOT button state machine. During gameplay a short press (released before
-  // the hold threshold) pulses Game Boy SELECT; holding for 3 s flushes the
+  // the hold threshold) toggles the pause menu; holding for 3 s flushes the
   // SRAM save and returns to the picker. A short press can therefore never
-  // exit a game, and a hold never leaks a SELECT press. In the picker a short
-  // press keeps its old meaning: rescan the card.
+  // exit a game. In the picker a short press keeps its old meaning: rescan.
   static uint32_t bootDownAtMs = 0;
   static bool bootHeld = false;
   static bool bootConsumed = false;
   constexpr uint32_t kBootHoldExitMs = 3000;
   constexpr uint32_t kBootDebounceMs = 30;
-  constexpr uint32_t kSelectPulseMs = 120;  // ~7 frames so the game latches it
 
   const bool boot = bootPressed();
   const uint32_t bootNowMs = millis();
@@ -386,7 +523,7 @@ void romLauncherLoop() {
   }
   if (!boot && bootHeld && !bootConsumed && bootNowMs - bootDownAtMs >= kBootDebounceMs) {
     if (playing) {
-      selectUntilMs = bootNowMs + kSelectPulseMs;
+      if (menuOpen) closeMenuResume(); else openPauseMenu();
     } else {
       scanRoms();
       drawPicker();
@@ -403,10 +540,11 @@ void romLauncherLoop() {
   uint8_t count = 0;
   bool down = touchDown;
   const uint32_t touchNowMs = millis();
-  if (!playing || touchNowMs - lastTouchPollMs >= 8) {
+  const bool gameActive = playing && !menuOpen;
+  if (!gameActive || touchNowMs - lastTouchPollMs >= 8) {
     lastTouchPollMs = touchNowMs;
     down = touch.read(&point, 1, count) && count > 0;
-    touchMask = (playing && down) ? gameButtonsFromTouch(point.x, point.y) : 0;
+    touchMask = (gameActive && down) ? gameButtonsFromTouch(point.x, point.y) : 0;
   }
   if (!playing) {
     if (down && !touchDown) handlePickerTap(point.x, point.y);
@@ -414,10 +552,14 @@ void romLauncherLoop() {
     delay(12);
     return;
   }
+  if (menuOpen) {
+    if (down && !touchDown) handleMenuTap(point.x, point.y);
+    touchDown = down;
+    delay(12);
+    return;
+  }
 
-  uint8_t buttons = touchMask | injectMask;
-  if (static_cast<int32_t>(millis() - selectUntilMs) < 0) buttons |= GameBoyHost::kSelect;
-  gameBoy.setButtons(buttons);
+  gameBoy.setButtons(touchMask | injectMask);
   touchDown = down;
   AudioOut::pump();
   constexpr uint32_t kFramePeriodUs = 16743;  // Game Boy's ~59.7 Hz cadence.

@@ -20,6 +20,9 @@ class GameBoyHost {
   void runFrame(bool draw = true);
   void setButtons(uint8_t buttons);
   void tickSave();
+  // Full-machine snapshots (gnuboy's own serializer). Safe between frames.
+  bool saveState(const char* path);
+  bool loadState(const char* path);
 
   bool loaded() const { return loaded_; }
   const uint16_t* frame() const { return frame_; }
