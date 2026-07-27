@@ -1,4 +1,4 @@
-// setup()/loop() live here, NOT in rpg-cube.ino.
+// setup()/loop() live here, NOT in cube-boy.ino.
 //
 // The arduino-cli sketch preprocessor mangles prototypes for functions defined
 // in a .ino on this toolchain and emits a setup() whose first instruction calls

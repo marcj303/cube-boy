@@ -24,7 +24,7 @@ if [[ -z "${PORT}" ]]; then
   exit 1
 fi
 
-if [[ ! -f "${ROOT}/dist/launcher/rpg-cube.ino.bin" ]]; then
+if [[ ! -f "${ROOT}/dist/launcher/cube-boy.ino.bin" ]]; then
   echo "[flash] launcher build missing; compiling first"
   "${ROOT}/tools/build-launcher.sh"
 fi

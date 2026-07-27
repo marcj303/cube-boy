@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-**Cube Boy**: firmware for the Waveshare ESP32-S3-Touch-AMOLED-1.8 that turns it into a touch-first Game Boy / Game Boy Color handheld. The top-level sketch (`rpg-cube.ino` + `src/`) is the whole product: SH8601 AMOLED output, FT3168 touch controls, SD_MMC ROM picker, ES8311 audio, battery/power management, and a USB serial debug console. The emulator core is vendored gnuboy (`src/emulator/gnuboy/`, GPLv2 — keep its notices intact).
+**Cube Boy**: firmware for the Waveshare ESP32-S3-Touch-AMOLED-1.8 that turns it into a touch-first Game Boy / Game Boy Color handheld. The top-level sketch (`cube-boy.ino` + `src/`) is the whole product: SH8601 AMOLED output, FT3168 touch controls, SD_MMC ROM picker, ES8311 audio, battery/power management, and a USB serial debug console. The emulator core is vendored gnuboy (`src/emulator/gnuboy/`, GPLv2 — keep its notices intact).
 
 `CUBE-BOY.md` is the source of truth for current device-proven state, measured performance, controls, and the serial console commands. Update it when behavior changes.
 

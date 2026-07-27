@@ -37,4 +37,4 @@ echo "[launcher] compiling Cube Boy"
 echo "[launcher] output: ${OUT}"
 
 # Boot-crash guard: a self-recursive setup() compiles cleanly but panics at boot.
-"${ROOT}/tools/check-setup-recursion.sh" "${OUT}/rpg-cube.ino.elf"
+"${ROOT}/tools/check-setup-recursion.sh" "${OUT}/cube-boy.ino.elf"

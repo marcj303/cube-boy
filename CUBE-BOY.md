@@ -10,7 +10,7 @@ SD_MMC, ES8311 audio, power management, and USB serial boot diagnostics.
 
 ## Repo Layout
 
-- `rpg-cube.ino` + `src/` — the firmware. `src/emulator/gnuboy/` is the
+- `cube-boy.ino` + `src/` — the firmware. `src/emulator/gnuboy/` is the
   vendored GPLv2 gnuboy core (keep its notices intact).
 - `libraries/WaveshareAmoledSensors` — onboard sensor/audio HAL (battery,
   RTC, IMU, ES8311).
