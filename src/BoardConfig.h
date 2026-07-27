@@ -45,12 +45,15 @@ constexpr size_t FLASH_SECTOR_SIZE = 4096;
 constexpr size_t FLASH_ERASE_CHUNK = 65536;
 constexpr uint8_t ESP_APP_IMAGE_MAGIC = 0xE9;
 
-constexpr uint16_t COLOR_BG = 0x0000;
-constexpr uint16_t COLOR_PANEL = 0x1082;
-constexpr uint16_t COLOR_PANEL_2 = 0x2104;
-constexpr uint16_t COLOR_TEXT = 0xFFFF;
-constexpr uint16_t COLOR_DIM = 0xBDF7;
-constexpr uint16_t COLOR_ACCENT = 0x07FF;
-constexpr uint16_t COLOR_GOOD = 0x07E0;
-constexpr uint16_t COLOR_WARN = 0xFD20;
-constexpr uint16_t COLOR_BAD = 0xF800;
+// UI colors are runtime theme globals (see UiTheme.h) aliased under the old
+// names so call sites read the live palette; theme::applyTheme() restyles.
+#include "UiTheme.h"
+#define COLOR_BG theme::kBg
+#define COLOR_PANEL theme::kPanel
+#define COLOR_PANEL_2 theme::kPanelAlt
+#define COLOR_TEXT theme::kText
+#define COLOR_DIM theme::kTextDim
+#define COLOR_ACCENT theme::kAccent
+#define COLOR_GOOD theme::kGood
+#define COLOR_WARN theme::kWarn
+#define COLOR_BAD theme::kBad

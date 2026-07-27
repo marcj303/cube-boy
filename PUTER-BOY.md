@@ -20,10 +20,12 @@ The screen uses an integer 2x render of the native 160x144 Game Boy image
   page buttons (up to 96 ROMs). Tap a row to select, tap again to launch.
   BOOT press rescans the card.
 - **In game:** touch D-pad, B, A, plus small SEL and STA buttons; tapping the
-  game image sends START.
+  game image sends START. Pressed buttons flash a high-contrast style.
 - **BOOT short press:** pause menu — Resume, Save state, Load state,
   Volume −/+ (persisted), Sound mute (persisted), Fast forward (~2.5x, video
-  draws every 6th frame, audio muted while active), Exit to ROM list.
+  draws every 6th frame, audio muted while active), Theme (ten palettes
+  ported from little-cube-os, persisted, applied across picker/menu/game
+  chrome), Exit to ROM list.
 - **BOOT held 3 s:** flush pending battery save and return to the picker.
   A short press can never exit a game.
 
@@ -55,7 +57,8 @@ change on the S3's split caches) and reverted. The SH8601 panel has run at
 
 Digits or `+`/`-`/`x` select and start ROMs, `q` quits to the picker, `m`
 toggles the pause menu, `S`/`L` save/load the state slot, `f` toggles fast
-forward, `R` restarts the board, `i` lists state, and w/a/s/d/j/k/g/h pulse
+forward, `t` cycles the theme, `R` restarts the board, `i` lists state, and
+w/a/s/d/j/k/g/h pulse
 Up/Left/Down/Right/B/A/SELECT/START. `[perf]` prints once per second during
 gameplay with frame timing, fps, skip/rebase counts, audio counters, and free
 internal heap.

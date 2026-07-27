@@ -92,6 +92,18 @@ bool extensionIs(const String& name, const char* ext) {
   return lower.endsWith(ext);
 }
 
+// Clean display title: drop the extension and region/revision tags, and
+// truncate to what fits a picker card at text size 2.
+String romDisplayName(const String& file) {
+  String n = file;
+  const int dot = n.lastIndexOf('.');
+  if (dot > 0) n = n.substring(0, dot);
+  const int par = n.indexOf(" (");
+  if (par > 0) n = n.substring(0, par);
+  if (n.length() > 21) n = n.substring(0, 19) + "..";
+  return n;
+}
+
 void drawButton(int16_t x, int16_t y, int16_t w, int16_t h, const char* label,
                 uint16_t color = COLOR_PANEL_2) {
   auto& g = display.gfx();
@@ -165,7 +177,13 @@ void scanRoms() {
 
 void drawPicker() {
   display.clear();
-  display.header("Puter Boy", sdReady ? "GB / GBC" : "No SD");
+  char right[16];
+  if (sdReady && romCount > 0) {
+    snprintf(right, sizeof(right), "%u games", static_cast<unsigned>(romCount));
+  } else {
+    snprintf(right, sizeof(right), "%s", sdReady ? "GB / GBC" : "No SD");
+  }
+  display.header("Puter Boy", right);
   auto& g = display.gfx();
   if (!sdReady) {
     g.setTextSize(2); g.setTextColor(COLOR_WARN, COLOR_BG);
@@ -191,12 +209,30 @@ void drawPicker() {
   for (uint8_t row = 0; row < kPickerRows && first + row < romCount; ++row) {
     const uint8_t index = first + row;
     const int16_t y = top + row * rowH;
-    const uint16_t bg = index == selected ? COLOR_ACCENT : COLOR_PANEL;
-    g.fillRoundRect(16, y, 336, 44, 9, bg);
-    g.setTextSize(2); g.setTextColor(index == selected ? COLOR_BG : COLOR_TEXT, bg);
-    g.setCursor(28, y + 14); g.print(roms[index]);
+    const bool sel = index == selected;
+    const bool gbc = extensionIs(roms[index], ".gbc");
+    const uint16_t bg = sel ? COLOR_ACCENT : COLOR_PANEL;
+    // Card: title left, platform badge right, accented selection ring.
+    g.fillRoundRect(16, y, 332, 44, 9, bg);
+    g.drawRoundRect(16, y, 332, 44, 9, sel ? COLOR_TEXT : COLOR_PANEL_2);
+    g.setTextSize(2);
+    g.setTextColor(sel ? COLOR_BG : COLOR_TEXT, bg);
+    g.setCursor(30, y + 14);
+    g.print(romDisplayName(roms[index]));
+    const uint16_t pillBg = sel ? COLOR_BG : COLOR_PANEL_2;
+    g.fillRoundRect(302, y + 12, 40, 20, 6, pillBg);
+    g.setTextSize(1);
+    g.setTextColor(gbc ? COLOR_ACCENT : COLOR_DIM, pillBg);
+    g.setCursor(gbc ? 313 : 316, y + 18);
+    g.print(gbc ? "GBC" : "GB");
   }
+  // Thin page scrollbar along the right edge.
   if (pages > 1) {
+    const int16_t trackTop = top;
+    const int16_t trackH = kPickerRows * rowH - 8;
+    g.fillRoundRect(354, trackTop, 6, trackH, 3, COLOR_PANEL_2);
+    const int16_t thumbH = trackH / pages;
+    g.fillRoundRect(354, trackTop + pickerPage * thumbH, 6, thumbH, 3, COLOR_ACCENT);
     drawButton(24, 374, 150, 40, "< PREV", pickerPage > 0 ? COLOR_PANEL_2 : COLOR_PANEL);
     drawButton(194, 374, 150, 40, "NEXT >",
                pickerPage + 1 < pages ? COLOR_PANEL_2 : COLOR_PANEL);
@@ -249,20 +285,66 @@ void blitFrame() {
   display.endBlit();
 }
 
+// In-game control strip. Buttons live in a table so press/release edges can
+// repaint just the affected button with a high-contrast pressed style.
+enum class BtnRole : uint8_t { kNeutral, kWarn, kAccent };
+struct ControlBtn {
+  uint8_t mask;
+  int16_t x, y, w, h;
+  const char* label;
+  BtnRole role;
+};
+constexpr ControlBtn kControls[] = {
+    {GameBoyHost::kUp, 80, 334, 56, 38, "^", BtnRole::kNeutral},
+    {GameBoyHost::kLeft, 24, 378, 56, 38, "<", BtnRole::kNeutral},
+    {GameBoyHost::kDown, 80, 378, 56, 38, "v", BtnRole::kNeutral},
+    {GameBoyHost::kRight, 136, 378, 56, 38, ">", BtnRole::kNeutral},
+    {GameBoyHost::kB, 220, 346, 56, 54, "B", BtnRole::kWarn},
+    {GameBoyHost::kA, 292, 346, 56, 54, "A", BtnRole::kAccent},
+    {GameBoyHost::kSelect, 220, 406, 56, 30, "SEL", BtnRole::kNeutral},
+    {GameBoyHost::kStart, 292, 406, 56, 30, "STA", BtnRole::kNeutral},
+};
+uint8_t shownButtons = 0;  // mask currently drawn pressed
+
+void drawControlButton(const ControlBtn& b, bool pressed) {
+  // Roles resolve at draw time so the live theme applies.
+  uint16_t fill = b.role == BtnRole::kWarn ? COLOR_WARN
+                : b.role == BtnRole::kAccent ? COLOR_ACCENT
+                                             : COLOR_PANEL_2;
+  uint16_t label = COLOR_TEXT;
+  if (pressed) {  // full-contrast flash in any theme
+    fill = COLOR_TEXT;
+    label = COLOR_BG;
+  }
+  auto& g = display.gfx();
+  g.fillRoundRect(b.x, b.y, b.w, b.h, 12, fill);
+  g.drawRoundRect(b.x, b.y, b.w, b.h, 12, pressed ? COLOR_ACCENT : COLOR_DIM);
+  g.setTextSize(2);
+  g.setTextColor(label, fill);
+  int16_t bx, by; uint16_t bw, bh;
+  g.getTextBounds(b.label, 0, 0, &bx, &by, &bw, &bh);
+  g.setCursor(b.x + (b.w - bw) / 2, b.y + (b.h - bh) / 2 - by);
+  g.print(b.label);
+}
+
+void updateControlFeedback(uint8_t now) {
+  const uint8_t diff = shownButtons ^ now;
+  if (!diff) return;
+  for (const ControlBtn& b : kControls) {
+    if (diff & b.mask) drawControlButton(b, now & b.mask);
+  }
+  shownButtons = now;
+}
+
 void drawControls() {
   auto& g = display.gfx();
   g.fillRect(0, kControlTop, LCD_WIDTH, LCD_HEIGHT - kControlTop, COLOR_BG);
-  drawButton(80, 334, 56, 38, "^");
-  drawButton(24, 378, 56, 38, "<");
-  drawButton(80, 378, 56, 38, "v");
-  drawButton(136, 378, 56, 38, ">");
-  drawButton(220, 346, 56, 54, "B", COLOR_WARN);
-  drawButton(292, 346, 56, 54, "A", COLOR_ACCENT);
-  drawButton(220, 406, 56, 30, "SEL");
-  drawButton(292, 406, 56, 30, "STA");
+  shownButtons = 0;
+  for (const ControlBtn& b : kControls) drawControlButton(b, false);
+  // Hints sit right of the panel's rounded corner so nothing gets clipped.
   g.setTextSize(1); g.setTextColor(COLOR_DIM, COLOR_BG);
-  g.setCursor(26, 430); g.print("BOOT: menu");
-  g.setCursor(26, 440); g.print("hold 3s: quit");
+  g.setCursor(52, 430); g.print("BOOT: menu");
+  g.setCursor(52, 440); g.print("hold 3s: quit");
   if (fastForward) {
     g.setTextColor(COLOR_WARN, COLOR_BG);
     g.setCursor(190, 435); g.print("FF");
@@ -334,16 +416,28 @@ void saveSoundPrefs() {
   prefs.end();
 }
 
+void saveThemePref() {
+  Preferences prefs;
+  prefs.begin("wamoledos", false);
+  prefs.putUChar("theme", theme::currentTheme());
+  prefs.end();
+}
+
 constexpr int16_t kMenuTop = 58;
-constexpr int16_t kMenuRowH = 46;
-constexpr uint8_t kMenuRows = 7;
+constexpr int16_t kMenuRowH = 42;
+constexpr uint8_t kMenuRows = 8;
 
 void drawPauseMenu() {
   display.clear();
-  display.header("Paused", "menu");
+  // Status lives in the header's right slot; a bottom footer would collide
+  // with eight rows.
+  display.header("Paused", menuStatus ? menuStatus : "BOOT: resume");
   auto& g = display.gfx();
   char volRow[28];
   snprintf(volRow, sizeof(volRow), "-   Volume %u%%   +", soundVol);
+  char themeRow[28];
+  snprintf(themeRow, sizeof(themeRow), "Theme: %s",
+           theme::themeName(theme::currentTheme()));
   const char* rows[kMenuRows] = {
       "Resume",
       "Save state",
@@ -351,18 +445,17 @@ void drawPauseMenu() {
       volRow,
       soundMuted ? "Sound: muted" : "Sound: on",
       fastForward ? "Fast forward: on" : "Fast forward: off",
+      themeRow,
       "Exit to ROM list",
   };
   for (uint8_t row = 0; row < kMenuRows; ++row) {
     const int16_t y = kMenuTop + row * kMenuRowH;
-    g.fillRoundRect(16, y, 336, 40, 9, COLOR_PANEL);
+    g.fillRoundRect(16, y, 336, 38, 9, COLOR_PANEL);
     g.setTextSize(2);
     g.setTextColor(COLOR_TEXT, COLOR_PANEL);
-    g.setCursor(28, y + 12);
+    g.setCursor(28, y + 11);
     g.print(rows[row]);
   }
-  display.footer(menuStatus ? menuStatus : "Tap an option",
-                 "BOOT: resume");
 }
 
 void openPauseMenu() {
@@ -430,6 +523,11 @@ void handleMenuTap(uint16_t x, uint16_t y) {
       drawPauseMenu();
       break;
     case 6:
+      theme::applyTheme((theme::currentTheme() + 1) % theme::kThemeCount);
+      saveThemePref();
+      drawPauseMenu();  // live preview; picker and game chrome follow on redraw
+      break;
+    case 7:
       exitToPicker();
       break;
   }
@@ -477,6 +575,19 @@ void handleSerialConsole() {
       if (playing) {
         setFastForward(!fastForward);
         Serial.printf("[dbg] fastForward=%d\n", fastForward);
+      }
+    } else if (c == 't') {
+      theme::applyTheme((theme::currentTheme() + 1) % theme::kThemeCount);
+      saveThemePref();
+      Serial.printf("[dbg] theme=%s\n", theme::themeName(theme::currentTheme()));
+      if (menuOpen) {
+        drawPauseMenu();
+      } else if (playing) {
+        display.clear();
+        drawControls();
+        blitFrame();
+      } else {
+        drawPicker();
       }
     } else if (c == 'S') {
       if (playing) {
@@ -546,6 +657,13 @@ void romLauncherSetup() {
   delay(250);
   Serial.println("\n[boot] Puter Boy AMOLED");
   pinMode(PIN_BOOT_BUTTON, INPUT_PULLUP);
+  {
+    // Theme must be live before the first pixel (display.begin clears to bg).
+    Preferences prefs;
+    prefs.begin("wamoledos", true);
+    theme::applyTheme(prefs.getUChar("theme", 0));
+    prefs.end();
+  }
   display.begin();
   touch.begin();
   WaveshareAmoled::Sensors::begin();
@@ -635,7 +753,9 @@ void romLauncherLoop() {
     return;
   }
 
-  gameBoy.setButtons(touchMask | injectMask);
+  const uint8_t buttons = touchMask | injectMask;
+  gameBoy.setButtons(buttons);
+  updateControlFeedback(buttons);
   touchDown = down;
   AudioOut::pump();
   constexpr uint32_t kFramePeriodUs = 16743;  // Game Boy's ~59.7 Hz cadence.

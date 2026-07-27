@@ -4,8 +4,9 @@ namespace {
 constexpr int16_t CHROME_INSET = 24;
 constexpr int16_t HEADER_HEIGHT = 44;
 constexpr int16_t FOOTER_HEIGHT = 38;
-constexpr uint16_t HEADER_BG = 0x0186;
-constexpr uint16_t FOOTER_RULE = 0x39E7;
+// Chrome fills follow the active theme (see UiTheme.h).
+#define HEADER_BG theme::kPanelAlt
+#define FOOTER_RULE theme::kPanelAlt
 }
 
 void ArduinoGfxBridge::drawPixel(int16_t x, int16_t y, uint16_t color) {
