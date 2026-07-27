@@ -14,7 +14,7 @@
 // deliberately stay in internal SRAM for speed. heap_caps memory is released
 // with plain free(), so gnuboy's existing free() calls need no change.
 #include "esp_heap_caps.h"
-// Puter Boy patch on top: PSRAM when present, internal-SRAM fallback when the
+// Cube Boy patch on top: PSRAM when present, internal-SRAM fallback when the
 // unit has none (hardware-verified: the Cardputer ADV reports psram=0 in both
 // opi and qspi modes). This core is retro-go's bank-paging design: rombanks
 // are loaded lazily from cart.romFile and RECLAIMED when allocation fails
@@ -221,7 +221,7 @@ void gnuboy_load_bank(int bank)
 	if (!cart.romFile)
 		return;
 
-	// Puter Boy: during the boot-time preload, stop at the first failed alloc
+	// Cube Boy: during the boot-time preload, stop at the first failed alloc
 	// instead of thrashing every ROM bank through the tiny reclaim cache -
 	// missing banks load on demand at their first MBC select.
 	if (!cart.rombanks[bank] && gb_preloading)
@@ -232,7 +232,7 @@ void gnuboy_load_bank(int bank)
 	int tries = 0;
 	while (!cart.rombanks[bank])
 	{
-		// Puter Boy fix: bound the index by the real bank count. The table
+		// Cube Boy fix: bound the index by the real bank count. The table
 		// only has cart.romsize entries - the original rand()&0xFF read past
 		// it and stole a garbage pointer (hardware-verified StoreProhibited
 		// loading a 1 MB cart on the no-PSRAM ADV; the P4 never ran this path

@@ -19,7 +19,7 @@ fi
 rm -rf "${OUT}"
 mkdir -p "${OUT}"
 
-echo "[launcher] compiling RPG Cube launcher"
+echo "[launcher] compiling Cube Boy"
 "${ARDUINO_CLI}" compile \
   --fqbn "${FQBN}" \
   --library "${ARDUINO_LIB_ROOT}/Adafruit_GFX_Library" \
@@ -30,9 +30,11 @@ echo "[launcher] compiling RPG Cube launcher"
   --library "${ARDUINO_LIB_ROOT}/XPowersLib" \
   --library "${ARDUINO_LIB_ROOT}/SensorLib" \
   --library "${ARDUINO_LIB_ROOT}/NimBLE-Arduino" \
-  --library "${ROOT}/libraries/WaveshareAmoledReturn" \
   --library "${ROOT}/libraries/WaveshareAmoledSensors" \
   --output-dir "${OUT}" \
   "${ROOT}"
 
 echo "[launcher] output: ${OUT}"
+
+# Boot-crash guard: a self-recursive setup() compiles cleanly but panics at boot.
+"${ROOT}/tools/check-setup-recursion.sh" "${OUT}/rpg-cube.ino.elf"

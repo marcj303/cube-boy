@@ -183,7 +183,7 @@ void drawPicker() {
   } else {
     snprintf(right, sizeof(right), "%s", sdReady ? "GB / GBC" : "No SD");
   }
-  display.header("Puter Boy", right);
+  display.header("Cube Boy", right);
   auto& g = display.gfx();
   if (!sdReady) {
     g.setTextSize(2); g.setTextColor(COLOR_WARN, COLOR_BG);
@@ -666,7 +666,7 @@ void handlePickerTap(uint16_t x, uint16_t y) {
 void romLauncherSetup() {
   Serial.begin(SERIAL_BAUD);
   delay(250);
-  Serial.println("\n[boot] Puter Boy AMOLED");
+  Serial.println("\n[boot] Cube Boy AMOLED");
   pinMode(PIN_BOOT_BUTTON, INPUT_PULLUP);
   {
     // Theme must be live before the first pixel (display.begin clears to bg).
