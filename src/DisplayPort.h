@@ -1,9 +1,12 @@
 #pragma once
 
 #include <Adafruit_GFX.h>
-#include <Adafruit_XCA9554.h>
 #include <Arduino_GFX_Library.h>
 #include <Wire.h>
+
+#if !defined(CUBE_BOY_LCD2)
+#include <Adafruit_XCA9554.h>
+#endif
 
 #include "BoardConfig.h"
 
@@ -54,8 +57,14 @@ public:
 
 private:
   Arduino_DataBus* _bus = nullptr;
+#if defined(CUBE_BOY_LCD2)
+  Arduino_ST7789* _lcd = nullptr;
+#else
   Arduino_SH8601* _amoled = nullptr;
+#endif
   ArduinoGfxBridge _gfx{LCD_WIDTH, LCD_HEIGHT};
+#if !defined(CUBE_BOY_LCD2)
   Adafruit_XCA9554 _expander;
+#endif
   bool _ready = false;
 };

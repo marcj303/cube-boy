@@ -3,8 +3,22 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="${ROOT}/dist/launcher"
+PROFILE="${1:-waveshare}"
 ARDUINO_LIB_ROOT="${ARDUINO_LIB_ROOT:-${HOME}/Documents/Arduino/libraries}"
-FQBN="esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,USBMode=hwcdc,CDCOnBoot=cdc,PartitionScheme=custom"
+case "${PROFILE}" in
+  waveshare)
+    FQBN="esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,USBMode=hwcdc,CDCOnBoot=cdc,PartitionScheme=custom"
+    EXTRA_FLAGS=(--build-property "compiler.cpp.extra_flags=")
+    ;;
+  lcd2)
+    FQBN="esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,USBMode=default,CDCOnBoot=cdc,PartitionScheme=custom,FlashMode=qio"
+    EXTRA_FLAGS=(--build-property "compiler.cpp.extra_flags=-DCUBE_BOY_LCD2=1")
+    ;;
+  *)
+    echo "[launcher] unknown profile: ${PROFILE} (expected waveshare or lcd2)"
+    exit 2
+    ;;
+esac
 
 ARDUINO_CLI="${ARDUINO_CLI:-$(command -v arduino-cli || true)}"
 if [[ -z "${ARDUINO_CLI}" && -x /opt/homebrew/bin/arduino-cli ]]; then
@@ -19,9 +33,10 @@ fi
 rm -rf "${OUT}"
 mkdir -p "${OUT}"
 
-echo "[launcher] compiling Cube Boy"
+echo "[launcher] compiling Cube Boy profile=${PROFILE}"
 "${ARDUINO_CLI}" compile \
   --fqbn "${FQBN}" \
+  "${EXTRA_FLAGS[@]}" \
   --library "${ARDUINO_LIB_ROOT}/Adafruit_GFX_Library" \
   --library "${ARDUINO_LIB_ROOT}/Adafruit_BusIO" \
   --library "${ARDUINO_LIB_ROOT}/Adafruit_XCA9554" \

@@ -1,4 +1,4 @@
-# Cube Boy for Waveshare AMOLED 1.8
+# Cube Boy board profiles
 
 Technical reference for Cube Boy: controls, audio, measured performance, the
 serial console, console scope, and repo layout. For a features overview and
@@ -17,12 +17,32 @@ SD_MMC, ES8311 audio, power management, and USB serial boot diagnostics.
 - `libraries/Arduino_DriveBus`, `GFX_Library_for_Arduino`, etc. — bundled
   Waveshare/Arduino display and touch drivers.
 - `tools/` — build, flash, and boot-safety check scripts.
+
+## Board profiles
+
+The default `waveshare` profile is the field-proven AMOLED target. The `lcd2`
+profile targets the Waveshare ESP32-S3-Touch-LCD-2 with an ST7789T3 240×320
+SPI display, CST816D single-point touch, and SPI TF storage. It has no ES8311
+codec, so audio is intentionally unavailable and the emulator runs without an
+audio callback.
+
+Build with `./tools/build-launcher.sh lcd2` and flash with
+`./tools/flash-launcher.sh [port] lcd2`. A clean build is `compile-ready`;
+successful upload is `uploaded`; only direct observation of the picker, TF
+storage, touch controls, saves, and gameplay makes it `device-proven`.
+
+The LCD-2 port reuses the board-field-proven 240×320 portrait display and
+direct CST816D register mapping from the Starbeam project. LCD and TF use the
+same ESP32 SPI host with independent chip selects, the display runs at 40 MHz,
+and the LCD-2 profile uses native USB CDC with QIO flash. Its compact picker
+shows five rows per page so pagination and the footer do not overlap.
 - `partitions.csv` — the flash partition table.
 
 ## GB and GBC
 
 Place legally dumped, uncompressed .gb and .gbc files in the /roms directory
-at the root of a FAT32 microSD card. Cube Boy creates /saves automatically
+or any subfolder on a FAT32 microSD card. Cube Boy scans recursively and
+creates /saves automatically
 and writes battery-backed .sav files and .state snapshots there.
 
 The screen uses an integer 2x render of the native 160x144 Game Boy image

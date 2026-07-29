@@ -1,7 +1,14 @@
 #include "RomLauncher.h"
 
 #include <Preferences.h>
+#if defined(CUBE_BOY_LCD2)
+#include <SD.h>
+#include <SPI.h>
+#define CUBE_SD SD
+#else
 #include <SD_MMC.h>
+#define CUBE_SD SD_MMC
+#endif
 #include <esp_heap_caps.h>
 #include <esp_system.h>
 
@@ -10,18 +17,29 @@
 #include "DisplayPort.h"
 #include "GameBoyHost.h"
 #include "TouchInput.h"
+#if !defined(CUBE_BOY_LCD2)
 #include <WaveshareAmoledSensors.h>
+#endif
 
 namespace {
 constexpr const char* kRomDir = "/roms";
 constexpr const char* kSaveDir = "/saves";
 constexpr uint8_t kMaxRoms = 96;
+#if defined(CUBE_BOY_LCD2)
+constexpr uint8_t kPickerRows = 5;
+constexpr int16_t kScreenX = 40;
+constexpr int16_t kScreenY = 36;
+constexpr int16_t kScreenW = 160;
+constexpr int16_t kScreenH = 144;
+constexpr int16_t kControlTop = 188;
+#else
 constexpr uint8_t kPickerRows = 6;
 constexpr int16_t kScreenX = 24;
 constexpr int16_t kScreenY = 32;
 constexpr int16_t kScreenW = 320;
 constexpr int16_t kScreenH = 288;
 constexpr int16_t kControlTop = 332;
+#endif
 
 DisplayPort display;
 TouchInput touch;
@@ -31,6 +49,15 @@ uint8_t romCount = 0;
 uint8_t selected = 0;
 uint8_t pickerPage = 0;
 bool sdReady = false;
+#if defined(CUBE_BOY_LCD2)
+SPIClass sdSpi(LCD_SPI_HOST);
+// Arduino's SD filesystem API accepts paths such as /roms, but gnuboy uses
+// stdio directly. The Arduino ESP32 SD driver mounts its FAT VFS at /sd, so
+// emulator ROMs and saves must use that VFS-visible prefix.
+constexpr const char* kFsPrefix = "/sd";
+#else
+constexpr const char* kFsPrefix = "/sdcard";
+#endif
 bool playing = false;
 bool menuOpen = false;         // pause menu over a running game
 bool touchDown = false;
@@ -96,6 +123,8 @@ bool extensionIs(const String& name, const char* ext) {
 // truncate to what fits a picker card at text size 2.
 String romDisplayName(const String& file) {
   String n = file;
+  const int slash = n.lastIndexOf('/');
+  if (slash >= 0) n = n.substring(slash + 1);
   const int dot = n.lastIndexOf('.');
   if (dot > 0) n = n.substring(0, dot);
   const int par = n.indexOf(" (");
@@ -104,12 +133,34 @@ String romDisplayName(const String& file) {
   return n;
 }
 
+String romPathPart(const String& path) {
+  String part = path;
+  const int slash = part.lastIndexOf('/');
+  if (slash >= 0) part = part.substring(slash + 1);
+  return part;
+}
+
+void scanRomDirectory(File& dir, const String& relativePrefix) {
+  for (File file = dir.openNextFile(); file && romCount < kMaxRoms;
+       file = dir.openNextFile()) {
+    const String entry = romPathPart(file.name());
+    if (entry.startsWith("._")) continue;
+    if (file.isDirectory()) {
+      scanRomDirectory(file, relativePrefix + entry + "/");
+      continue;
+    }
+    if (extensionIs(entry, ".gb") || extensionIs(entry, ".gbc")) {
+      roms[romCount++] = relativePrefix + entry;
+    }
+  }
+}
+
 void drawButton(int16_t x, int16_t y, int16_t w, int16_t h, const char* label,
                 uint16_t color = COLOR_PANEL_2) {
   auto& g = display.gfx();
   g.fillRoundRect(x, y, w, h, 12, color);
   g.drawRoundRect(x, y, w, h, 12, COLOR_DIM);
-  g.setTextSize(2);
+  g.setTextSize(DISPLAY_TEXT_SIZE);
   g.setTextColor(COLOR_TEXT, color);
   int16_t bx, by; uint16_t bw, bh;
   g.getTextBounds(label, 0, 0, &bx, &by, &bw, &bh);
@@ -118,23 +169,43 @@ void drawButton(int16_t x, int16_t y, int16_t w, int16_t h, const char* label,
 }
 
 bool mountCard() {
-  SD_MMC.end();
-  pinMode(PIN_SD_CLK, INPUT_PULLUP);
-  pinMode(PIN_SD_CMD, INPUT_PULLUP);
-  pinMode(PIN_SD_D0, INPUT_PULLUP);
-  SD_MMC.setPins(PIN_SD_CLK, PIN_SD_CMD, PIN_SD_D0);
+#if defined(CUBE_BOY_LCD2)
+  SD.end();
+  pinMode(PIN_LCD_CS, OUTPUT);
+  digitalWrite(PIN_LCD_CS, HIGH);
+  pinMode(PIN_SD_CS, OUTPUT);
+  digitalWrite(PIN_SD_CS, HIGH);
+  sdSpi.begin(PIN_SD_CLK, PIN_SD_D0, PIN_SD_CMD, PIN_SD_CS);
   for (uint32_t hz : {40000000UL, 20000000UL, 10000000UL}) {
-    if (SD_MMC.begin("/sdcard", true, false, hz)) {
+    if (SD.begin(PIN_SD_CS, sdSpi, hz, "/sd")) {
       sdReady = true;
       Serial.printf("[sd] mounted type=%u size=%llu MB @%luHz\n",
-                    SD_MMC.cardType(),
-                    static_cast<unsigned long long>(SD_MMC.cardSize() / (1024ULL * 1024ULL)),
+                    SD.cardType(), static_cast<unsigned long long>(SD.cardSize() / (1024ULL * 1024ULL)),
                     static_cast<unsigned long>(hz));
       return true;
     }
-    SD_MMC.end();
+    SD.end();
   }
+#else
+  CUBE_SD.end();
+  pinMode(PIN_SD_CLK, INPUT_PULLUP);
+  pinMode(PIN_SD_CMD, INPUT_PULLUP);
+  pinMode(PIN_SD_D0, INPUT_PULLUP);
+  CUBE_SD.setPins(PIN_SD_CLK, PIN_SD_CMD, PIN_SD_D0);
+  for (uint32_t hz : {40000000UL, 20000000UL, 10000000UL}) {
+    if (CUBE_SD.begin("/sdcard", true, false, hz)) {
+      sdReady = true;
+      Serial.printf("[sd] mounted type=%u size=%llu MB @%luHz\n",
+                    CUBE_SD.cardType(),
+                    static_cast<unsigned long long>(CUBE_SD.cardSize() / (1024ULL * 1024ULL)),
+                    static_cast<unsigned long>(hz));
+      return true;
+    }
+    CUBE_SD.end();
+  }
+#endif
   sdReady = false;
+  Serial.println("[sd] mount failed; insert a FAT32 card and retry");
   return false;
 }
 
@@ -142,18 +213,11 @@ void scanRoms() {
   romCount = 0;
   selected = 0;
   if (!sdReady && !mountCard()) return;
-  if (!SD_MMC.exists(kRomDir)) SD_MMC.mkdir(kRomDir);
-  if (!SD_MMC.exists(kSaveDir)) SD_MMC.mkdir(kSaveDir);
-  File dir = SD_MMC.open(kRomDir);
+  if (!CUBE_SD.exists(kRomDir)) CUBE_SD.mkdir(kRomDir);
+  if (!CUBE_SD.exists(kSaveDir)) CUBE_SD.mkdir(kSaveDir);
+  File dir = CUBE_SD.open(kRomDir);
   if (!dir || !dir.isDirectory()) return;
-  for (File file = dir.openNextFile(); file && romCount < kMaxRoms; file = dir.openNextFile()) {
-    if (file.isDirectory()) continue;
-    String name = file.name();
-    int slash = name.lastIndexOf('/');
-    if (slash >= 0) name = name.substring(slash + 1);
-    if (name.startsWith("._")) continue;
-    if (extensionIs(name, ".gb") || extensionIs(name, ".gbc")) roms[romCount++] = name;
-  }
+  scanRomDirectory(dir, "");
   dir.close();
   // Case-insensitive alphabetical order so a large library is navigable.
   for (uint8_t i = 1; i < romCount; ++i) {
@@ -186,23 +250,45 @@ void drawPicker() {
   display.header("Cube Boy", right);
   auto& g = display.gfx();
   if (!sdReady) {
-    g.setTextSize(2); g.setTextColor(COLOR_WARN, COLOR_BG);
+#if defined(CUBE_BOY_LCD2)
+    g.setTextSize(1); g.setTextColor(COLOR_WARN, COLOR_BG);
+    g.setCursor(18, 92); g.print("Insert a FAT32 microSD card");
+    g.setCursor(18, 114); g.print("Place legal ROMs in /roms");
+    drawButton(34, 164, 172, 48, "RETRY SD", COLOR_ACCENT);
+#else
+    g.setTextSize(DISPLAY_TEXT_SIZE); g.setTextColor(COLOR_WARN, COLOR_BG);
     g.setCursor(24, 92); g.print("Insert a FAT32 microSD card");
     g.setCursor(24, 124); g.print("with ROMs in /roms");
     drawButton(76, 202, 216, 54, "RETRY SD", COLOR_ACCENT);
+#endif
     display.footer("ROMs are not included", "BOOT: refresh");
     return;
   }
   if (romCount == 0) {
-    g.setTextSize(2); g.setTextColor(COLOR_DIM, COLOR_BG);
+#if defined(CUBE_BOY_LCD2)
+    g.setTextSize(1); g.setTextColor(COLOR_DIM, COLOR_BG);
+    g.setCursor(28, 92); g.print("No .gb or .gbc ROMs found");
+    g.setCursor(28, 114); g.print("Copy legal dumps to /roms");
+    drawButton(34, 164, 172, 48, "RESCAN", COLOR_ACCENT);
+#else
+    g.setTextSize(DISPLAY_TEXT_SIZE); g.setTextColor(COLOR_DIM, COLOR_BG);
     g.setCursor(34, 92); g.print("No .gb or .gbc ROMs");
     g.setCursor(34, 124); g.print("Copy legal dumps to /roms");
     drawButton(76, 202, 216, 54, "RESCAN", COLOR_ACCENT);
+#endif
     display.footer("No ROMs are shipped", "BOOT: refresh");
     return;
   }
   const int16_t top = 58;
+#if defined(CUBE_BOY_LCD2)
+  const int16_t rowH = 38;
+  const int16_t cardX = 8;
+  const int16_t cardW = 224;
+#else
   const int16_t rowH = 52;
+  const int16_t cardX = 16;
+  const int16_t cardW = 332;
+#endif
   const uint8_t pages = (romCount + kPickerRows - 1) / kPickerRows;
   if (pickerPage >= pages) pickerPage = pages ? pages - 1 : 0;
   const uint8_t first = pickerPage * kPickerRows;
@@ -213,29 +299,44 @@ void drawPicker() {
     const bool gbc = extensionIs(roms[index], ".gbc");
     const uint16_t bg = sel ? COLOR_ACCENT : COLOR_PANEL;
     // Card: title left, platform badge right, accented selection ring.
-    g.fillRoundRect(16, y, 332, 44, 9, bg);
-    g.drawRoundRect(16, y, 332, 44, 9, sel ? COLOR_TEXT : COLOR_PANEL_2);
-    g.setTextSize(2);
+    g.fillRoundRect(cardX, y, cardW, rowH - 8, 7, bg);
+    g.drawRoundRect(cardX, y, cardW, rowH - 8, 7, sel ? COLOR_TEXT : COLOR_PANEL_2);
+#if defined(CUBE_BOY_LCD2)
+    g.setTextSize(1);
+#else
+    g.setTextSize(DISPLAY_TEXT_SIZE);
+#endif
     g.setTextColor(sel ? COLOR_BG : COLOR_TEXT, bg);
-    g.setCursor(30, y + 14);
+    g.setCursor(cardX + 10, y + 12);
     g.print(romDisplayName(roms[index]));
     const uint16_t pillBg = sel ? COLOR_BG : COLOR_PANEL_2;
-    g.fillRoundRect(302, y + 12, 40, 20, 6, pillBg);
+#if defined(CUBE_BOY_LCD2)
+    const int16_t pillX = 190;
+#else
+    const int16_t pillX = 302;
+#endif
+    g.fillRoundRect(pillX, y + 8, 32, 16, 5, pillBg);
     g.setTextSize(1);
     g.setTextColor(gbc ? COLOR_ACCENT : COLOR_DIM, pillBg);
-    g.setCursor(gbc ? 313 : 316, y + 18);
+    g.setCursor(gbc ? pillX + 8 : pillX + 11, y + 13);
     g.print(gbc ? "GBC" : "GB");
   }
   // Thin page scrollbar along the right edge.
   if (pages > 1) {
     const int16_t trackTop = top;
     const int16_t trackH = kPickerRows * rowH - 8;
+#if !defined(CUBE_BOY_LCD2)
     g.fillRoundRect(354, trackTop, 6, trackH, 3, COLOR_PANEL_2);
     const int16_t thumbH = trackH / pages;
     g.fillRoundRect(354, trackTop + pickerPage * thumbH, 6, thumbH, 3, COLOR_ACCENT);
     drawButton(24, 374, 150, 40, "< PREV", pickerPage > 0 ? COLOR_PANEL_2 : COLOR_PANEL);
     drawButton(194, 374, 150, 40, "NEXT >",
                pickerPage + 1 < pages ? COLOR_PANEL_2 : COLOR_PANEL);
+#else
+    drawButton(8, 250, 106, 28, "< PREV", pickerPage > 0 ? COLOR_PANEL_2 : COLOR_PANEL);
+    drawButton(126, 250, 106, 28, "NEXT >",
+               pickerPage + 1 < pages ? COLOR_PANEL_2 : COLOR_PANEL);
+#endif
     char pageInfo[24];
     snprintf(pageInfo, sizeof(pageInfo), "Page %u/%u", pickerPage + 1, pages);
     display.footer(pageInfo, "BOOT: refresh");
@@ -247,6 +348,13 @@ void drawPicker() {
 void blitFrame() {
   const uint16_t* source = gameBoy.frame();
   if (!source) return;
+#if defined(CUBE_BOY_LCD2)
+  // The 240x320 LCD-2 has room for the native 160x144 Game Boy frame above
+  // the touch controls. The ST7789 driver handles the SPI transfer directly.
+  display.blitRgb565(kScreenX, kScreenY, const_cast<uint16_t*>(source),
+                     GameBoyHost::kWidth, GameBoyHost::kHeight);
+  return;
+#else
   // Fused 2x scale + LE->BE swap into an internal DMA strip, streamed with raw
   // RAMWRC bursts (Arduino_ESP32QSPI::writeBytes DMAs straight from our
   // buffer). No PSRAM in the video path; the SH8601 wants big-endian RGB565.
@@ -283,6 +391,7 @@ void blitFrame() {
     perf.presentUs += micros() - presentStart;
   }
   display.endBlit();
+#endif
 }
 
 // In-game control strip. Buttons live in a table so press/release edges can
@@ -298,6 +407,15 @@ struct ControlBtn {
 // 3x2 grid at the bottom (B/^/A over </v/>). Tapping the game image sends
 // START, so there is no STA button; MENU is drawn separately (no pad mask).
 constexpr ControlBtn kControls[] = {
+#if defined(CUBE_BOY_LCD2)
+    {GameBoyHost::kSelect, 8, 2, 70, 24, "SEL", BtnRole::kNeutral},
+    {GameBoyHost::kB, 8, 188, 70, 58, "B", BtnRole::kWarn},
+    {GameBoyHost::kUp, 85, 188, 70, 58, "^", BtnRole::kNeutral},
+    {GameBoyHost::kA, 162, 188, 70, 58, "A", BtnRole::kAccent},
+    {GameBoyHost::kLeft, 8, 252, 70, 62, "<", BtnRole::kNeutral},
+    {GameBoyHost::kDown, 85, 252, 70, 62, "v", BtnRole::kNeutral},
+    {GameBoyHost::kRight, 162, 252, 70, 62, ">", BtnRole::kNeutral},
+#else
     {GameBoyHost::kSelect, 8, 2, 110, 28, "SEL", BtnRole::kNeutral},
     {GameBoyHost::kB, 8, 334, 112, 54, "B", BtnRole::kWarn},
     {GameBoyHost::kUp, 128, 334, 112, 54, "^", BtnRole::kNeutral},
@@ -305,8 +423,13 @@ constexpr ControlBtn kControls[] = {
     {GameBoyHost::kLeft, 8, 392, 112, 54, "<", BtnRole::kNeutral},
     {GameBoyHost::kDown, 128, 392, 112, 54, "v", BtnRole::kNeutral},
     {GameBoyHost::kRight, 248, 392, 112, 54, ">", BtnRole::kNeutral},
+#endif
 };
+#if defined(CUBE_BOY_LCD2)
+constexpr int16_t kMenuBtnX = 158, kMenuBtnY = 2, kMenuBtnW = 74, kMenuBtnH = 24;
+#else
 constexpr int16_t kMenuBtnX = 248, kMenuBtnY = 2, kMenuBtnW = 112, kMenuBtnH = 28;
+#endif
 uint8_t shownButtons = 0;  // mask currently drawn pressed
 
 void drawControlButton(const ControlBtn& b, bool pressed) {
@@ -355,16 +478,17 @@ void drawControls() {
 
 void startSelected() {
   if (!sdReady || selected >= romCount) return;
-  const String rom = String("/sdcard") + kRomDir + "/" + roms[selected];
+  const String rom = String(kFsPrefix) + kRomDir + "/" + roms[selected];
   String base = roms[selected];
+  base.replace('/', '_');
   const int dot = base.lastIndexOf('.');
   if (dot > 0) base = base.substring(0, dot);
-  const String save = String("/sdcard") + kSaveDir + "/" + base + ".sav";
+  const String save = String(kFsPrefix) + kSaveDir + "/" + base + ".sav";
   if (!gameBoy.load(rom, save)) {
     display.message("ROM load failed", gameBoy.status().c_str(), COLOR_BAD);
     return;
   }
-  statePath = String("/sdcard") + kSaveDir + "/" + base + ".state";
+  statePath = String(kFsPrefix) + kSaveDir + "/" + base + ".state";
   playing = true;
   menuOpen = false;
   fastForward = false;
@@ -379,12 +503,24 @@ void startSelected() {
 
 uint8_t gameButtonsFromTouch(uint16_t x, uint16_t y) {
   if (y < 32) {
+#if defined(CUBE_BOY_LCD2)
+    if (x < 80) return GameBoyHost::kSelect;
+#else
     if (x < 128) return GameBoyHost::kSelect;
+#endif
     return 0;  // MENU zone handled on the press edge, not as a pad button
   }
   if (y < kControlTop) return GameBoyHost::kStart;  // tap the game image = START
+#if defined(CUBE_BOY_LCD2)
+  const uint8_t col = x < 80 ? 0 : (x < 160 ? 1 : 2);
+#else
   const uint8_t col = x < 124 ? 0 : (x < 244 ? 1 : 2);
+#endif
+#if defined(CUBE_BOY_LCD2)
+  if (y < 250) {  // top grid row: B ^ A
+#else
   if (y < 392) {  // top grid row: B ^ A
+#endif
     return col == 0 ? GameBoyHost::kB : (col == 1 ? GameBoyHost::kUp : GameBoyHost::kA);
   }
   return col == 0 ? GameBoyHost::kLeft
@@ -412,7 +548,12 @@ void exitToPicker() {
 // ---- Pause menu (BOOT short press during gameplay) -------------------------
 
 void applyVolume() {
+#if defined(CUBE_BOY_LCD2)
+  // The LCD-2 has no onboard codec or speaker.
+  return;
+#else
   WaveshareAmoled::Sensors::Audio::setVolume(soundMuted ? 0 : soundVol);
+#endif
 }
 
 void saveSoundPrefs() {
@@ -431,7 +572,11 @@ void saveThemePref() {
 }
 
 constexpr int16_t kMenuTop = 58;
+#if defined(CUBE_BOY_LCD2)
+constexpr int16_t kMenuRowH = 30;
+#else
 constexpr int16_t kMenuRowH = 42;
+#endif
 constexpr uint8_t kMenuRows = 8;
 
 void drawPauseMenu() {
@@ -441,7 +586,11 @@ void drawPauseMenu() {
   display.header("Paused", menuStatus ? menuStatus : "BOOT: resume");
   auto& g = display.gfx();
   char volRow[28];
+#if defined(CUBE_BOY_LCD2)
+  snprintf(volRow, sizeof(volRow), "Audio unavailable");
+#else
   snprintf(volRow, sizeof(volRow), "-   Volume %u%%   +", soundVol);
+#endif
   char themeRow[28];
   snprintf(themeRow, sizeof(themeRow), "Theme: %s",
            theme::themeName(theme::currentTheme()));
@@ -450,17 +599,21 @@ void drawPauseMenu() {
       "Save state",
       "Load state",
       volRow,
+#if defined(CUBE_BOY_LCD2)
+      "Audio: unavailable",
+#else
       soundMuted ? "Sound: muted" : "Sound: on",
+#endif
       fastForward ? "Fast forward: on" : "Fast forward: off",
       themeRow,
       "Exit to ROM list",
   };
   for (uint8_t row = 0; row < kMenuRows; ++row) {
     const int16_t y = kMenuTop + row * kMenuRowH;
-    g.fillRoundRect(16, y, 336, 38, 9, COLOR_PANEL);
-    g.setTextSize(2);
+    g.fillRoundRect(8, y, LCD_WIDTH - 16, kMenuRowH - 3, 7, COLOR_PANEL);
+    g.setTextSize(DISPLAY_TEXT_SIZE);
     g.setTextColor(COLOR_TEXT, COLOR_PANEL);
-    g.setCursor(28, y + 11);
+    g.setCursor(16, y + 9);
     g.print(rows[row]);
   }
 }
@@ -508,6 +661,11 @@ void handleMenuTap(uint16_t x, uint16_t y) {
       }
       break;
     case 3:
+#if defined(CUBE_BOY_LCD2)
+      menuStatus = "Audio unavailable on LCD-2";
+      drawPauseMenu();
+      break;
+#else
       if (x < LCD_WIDTH / 2) {
         soundVol = soundVol < 10 ? 0 : soundVol - 10;
       } else {
@@ -516,15 +674,24 @@ void handleMenuTap(uint16_t x, uint16_t y) {
       if (soundVol > 0) soundMuted = false;
       saveSoundPrefs();
       applyVolume();
+#if !defined(CUBE_BOY_LCD2)
       WaveshareAmoled::Sensors::Audio::beep();
+#endif
       drawPauseMenu();
       break;
+#endif
     case 4:
+#if defined(CUBE_BOY_LCD2)
+      menuStatus = "Audio unavailable on LCD-2";
+      drawPauseMenu();
+      break;
+#else
       soundMuted = !soundMuted;
       saveSoundPrefs();
       applyVolume();
       drawPauseMenu();
       break;
+#endif
     case 5:
       setFastForward(!fastForward);
       drawPauseMenu();
@@ -642,7 +809,11 @@ void handlePickerTap(uint16_t x, uint16_t y) {
     scanRoms(); drawPicker(); return;
   }
   const int16_t top = 58;
+#if defined(CUBE_BOY_LCD2)
+  const int16_t rowH = 38;
+#else
   const int16_t rowH = 52;
+#endif
   if (y >= top && y < top + kPickerRows * rowH) {
     const uint8_t index = pickerPage * kPickerRows + (y - top) / rowH;
     if (index < romCount) {
@@ -651,9 +822,13 @@ void handlePickerTap(uint16_t x, uint16_t y) {
     }
     return;
   }
+#if defined(CUBE_BOY_LCD2)
+  if (y >= 248 && y < 280) {
+#else
   if (y >= 374 && y < 414) {
+#endif
     const uint8_t pages = (romCount + kPickerRows - 1) / kPickerRows;
-    if (x < 184) {
+    if (x < LCD_WIDTH / 2) {
       if (pickerPage > 0) { pickerPage--; drawPicker(); }
     } else if (pickerPage + 1 < pages) {
       pickerPage++;
@@ -666,7 +841,8 @@ void handlePickerTap(uint16_t x, uint16_t y) {
 void romLauncherSetup() {
   Serial.begin(SERIAL_BAUD);
   delay(250);
-  Serial.println("\n[boot] Cube Boy AMOLED");
+  Serial.println(BOARD_HAS_AUDIO ? "\n[boot] Cube Boy AMOLED"
+                                 : "\n[boot] Cube Boy LCD-2");
   pinMode(PIN_BOOT_BUTTON, INPUT_PULLUP);
   {
     // Theme must be live before the first pixel (display.begin clears to bg).
@@ -675,9 +851,23 @@ void romLauncherSetup() {
     theme::applyTheme(prefs.getUChar("theme", 0));
     prefs.end();
   }
-  display.begin();
-  touch.begin();
+  const bool displayReady = display.begin();
+  Serial.printf("[display] %s %ux%u rotation=%u spi=%ldHz\n",
+                displayReady ? "ready" : "FAILED",
+                static_cast<unsigned>(LCD_WIDTH),
+                static_cast<unsigned>(LCD_HEIGHT),
+                static_cast<unsigned>(LCD_ROTATION),
+#if defined(CUBE_BOY_LCD2)
+                static_cast<long>(LCD_SPI_HZ)
+#else
+                static_cast<long>(AMOLED_QSPI_HZ)
+#endif
+  );
+  const bool touchReady = touch.begin();
+  Serial.printf("[touch] service=%s\n", touchReady ? "ready" : "FAILED");
+#if !defined(CUBE_BOY_LCD2)
   WaveshareAmoled::Sensors::begin();
+#endif
   {
     Preferences prefs;
     prefs.begin("wamoledos", true);
@@ -686,19 +876,25 @@ void romLauncherSetup() {
     soundMuted = prefs.getBool("soundMute", false);
     prefs.end();
   }
-  // Bring up the ES8311 path at gnuboy's exact rate; the same bus carries the
-  // launcher beep and emulator PCM. Failure is non-fatal: a silent handheld
-  // still boots, and AudioOut::begin() then leaves the audio callback unset.
+#if !defined(CUBE_BOY_LCD2)
+  // Bring up the ES8311 path at gnuboy's exact rate. Failure is non-fatal.
   if (WaveshareAmoled::Sensors::Audio::begin(32768)) {
     applyVolume();
     if (!soundMuted) WaveshareAmoled::Sensors::Audio::beep();
   } else {
     Serial.println("[audio] ES8311 init failed; running silent");
   }
+#else
+  Serial.println("[audio] unavailable: LCD-2 has no onboard codec; running silent");
+#endif
   AudioOut::begin();
   mountCard();
   scanRoms();
-  gameBoy.begin();
+  const bool emulatorReady = gameBoy.begin();
+  Serial.printf("[emu] %s heap=%u psram=%u\n",
+                emulatorReady ? "ready" : "FAILED",
+                static_cast<unsigned>(ESP.getFreeHeap()),
+                static_cast<unsigned>(ESP.getFreePsram()));
   drawPicker();
   Serial.println("[rom] GB/GBC picker ready; legal ROMs only: /roms");
 }

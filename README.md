@@ -28,8 +28,8 @@ D-pad, runs off the touchscreen, at a locked 59.7 fps.
 - **Fast forward** — roughly 2.5x speed for grinding through slow menus.
 - **Save states + battery saves** — both persist to the microSD card
   per-ROM.
-- **Sorted, paged ROM picker** — alphabetical list with GB/GBC badges, up to
-  96 ROMs.
+- **Sorted, paged ROM picker** — recursively scans `/roms` and its subfolders,
+  with GB/GBC badges, up to 96 ROMs.
 - **Real audio** — Game Boy sound through the onboard speaker, tuned to the
   emulator's exact native sample rate.
 - **USB serial console** — bench-drive the whole device (pick a ROM, press
@@ -46,8 +46,10 @@ Requires `arduino-cli` with the `esp32:esp32` core installed (see
 `sketch.yaml` for the pinned platform and library versions).
 
 ```bash
-./tools/build-launcher.sh          # compile firmware -> dist/launcher/
-./tools/flash-launcher.sh [port]   # upload (auto-detects /dev/cu.usbmodem*)
+./tools/build-launcher.sh waveshare       # compile AMOLED firmware
+./tools/build-launcher.sh lcd2             # compile LCD-2 firmware
+./tools/flash-launcher.sh [port] waveshare # upload AMOLED firmware
+./tools/flash-launcher.sh [port] lcd2      # upload LCD-2 firmware
 ```
 
 ## Hardware
@@ -56,10 +58,21 @@ Requires `arduino-cli` with the `esp32:esp32` core installed (see
 - Flash: 16 MB, OPI PSRAM, custom partition scheme (`partitions.csv`)
 - Serial: 115200 baud
 
+The `lcd2` profile targets the [Waveshare ESP32-S3-Touch-LCD-2](https://www.waveshare.com/esp32-s3-touch-lcd-2.htm):
+240×320 ST7789T3 SPI display, CST816D single-point touch, TF storage, 8 MB
+PSRAM, and 16 MB flash. This board has no onboard audio codec, so Cube Boy
+runs silently and labels audio as unavailable. The LCD-2 build is compile-ready
+until it has been uploaded and exercised on the physical board.
+
+The LCD-2 target is portrait with USB-C at the bottom. Its CST816D touch
+coordinates use the same direct, unswapped portrait mapping already proven on
+this board in the Starbeam firmware.
+
 ## No ROMs included
 
 This project does not include, bundle, or distribute any ROMs. Place legally
-dumped `.gb`/`.gbc` files in `/roms` on the microSD card yourself.
+dumped `.gb`/`.gbc` files in `/roms` or any subfolder on the microSD card
+yourself.
 
 ## Legacy RPG catalog
 

@@ -71,10 +71,25 @@ void ArduinoGfxBridge::drawFastHLine(int16_t x, int16_t y, int16_t w, uint16_t c
 
 bool DisplayPort::begin() {
   Wire.begin(PIN_TOUCH_SDA, PIN_TOUCH_SCL);
-  // Fast-mode I2C: every bus peer (FT3168 touch, XCA9554, AXP2101, PCF85063,
-  // QMI8658, ES8311) supports 400 kHz, and touch polling during gameplay is
-  // otherwise a ~2 ms blocking tax per poll at the 100 kHz default.
   Wire.setClock(400000);
+#if defined(CUBE_BOY_LCD2)
+  pinMode(PIN_SD_CS, OUTPUT);
+  digitalWrite(PIN_SD_CS, HIGH);
+  pinMode(PIN_LCD_BL, OUTPUT);
+  digitalWrite(PIN_LCD_BL, HIGH);
+  _bus = new Arduino_ESP32SPI(PIN_LCD_DC, PIN_LCD_CS, PIN_LCD_SCLK,
+                              PIN_LCD_MOSI, PIN_LCD_MISO, LCD_SPI_HOST, true);
+  _lcd = new Arduino_ST7789(_bus, PIN_LCD_RST, LCD_ROTATION, true,
+                            LCD_WIDTH, LCD_HEIGHT);
+  if (!_lcd->begin(LCD_SPI_HZ)) {
+    Serial.println("[display] ST7789T3 init failed");
+    return false;
+  }
+  _lcd->fillScreen(COLOR_BG);
+  _gfx.attach(_lcd);
+#else
+  // Fast-mode I2C: every AMOLED bus peer supports 400 kHz, and touch polling
+  // during gameplay is otherwise a blocking tax at the 100 kHz default.
   if (!_expander.begin(AMOLED_EXPANDER_I2C_ADDR, &Wire)) {
     Serial.println("[display] XCA9554 not found; trying AMOLED init anyway");
   } else {
@@ -101,6 +116,7 @@ bool DisplayPort::begin() {
   _amoled->setBrightness(AMOLED_BRIGHTNESS);
   _amoled->fillScreen(COLOR_BG);
   _gfx.attach(_amoled);
+#endif
   _gfx.setRotation(LCD_ROTATION);
   _gfx.setTextWrap(false);
   _gfx.setTextSize(DISPLAY_TEXT_SIZE);
@@ -120,9 +136,14 @@ void DisplayPort::clear(uint16_t color) {
 void DisplayPort::header(const char* title, const char* right) {
   if (!_ready) return;
   _gfx.fillRect(0, 0, width(), HEADER_HEIGHT, HEADER_BG);
-  _gfx.setTextSize(2);
+#if defined(CUBE_BOY_LCD2)
+  constexpr int16_t inset = 8;
+#else
+  constexpr int16_t inset = CHROME_INSET;
+#endif
+  _gfx.setTextSize(DISPLAY_TEXT_SIZE);
   _gfx.setTextColor(COLOR_TEXT, HEADER_BG);
-  _gfx.setCursor(CHROME_INSET, 14);
+  _gfx.setCursor(inset, 14);
   _gfx.print(title);
   if (right && right[0]) {
     int16_t x1 = 0;
@@ -130,9 +151,17 @@ void DisplayPort::header(const char* title, const char* right) {
     uint16_t tw = 0;
     uint16_t th = 0;
     _gfx.getTextBounds(right, 0, 0, &x1, &y1, &tw, &th);
-    _gfx.setCursor(max(static_cast<int>(CHROME_INSET),
-                       static_cast<int>(width()) - static_cast<int>(tw) - CHROME_INSET),
+#if defined(CUBE_BOY_LCD2)
+    _gfx.setTextSize(1);
+    _gfx.getTextBounds(right, 0, 0, &x1, &y1, &tw, &th);
+    _gfx.setCursor(max(static_cast<int>(inset),
+                       static_cast<int>(width()) - static_cast<int>(tw) - inset),
+                   31);
+#else
+    _gfx.setCursor(max(static_cast<int>(inset),
+                       static_cast<int>(width()) - static_cast<int>(tw) - inset),
                    14);
+#endif
     _gfx.print(right);
   }
 }
@@ -142,9 +171,15 @@ void DisplayPort::footer(const char* left, const char* right) {
   const int16_t top = height() - FOOTER_HEIGHT;
   _gfx.fillRect(0, top, width(), FOOTER_HEIGHT, COLOR_PANEL);
   _gfx.drawFastHLine(0, top - 1, width(), FOOTER_RULE);
-  _gfx.setTextSize(2);
+#if defined(CUBE_BOY_LCD2)
+  constexpr int16_t inset = 8;
+  _gfx.setTextSize(1);
+#else
+  constexpr int16_t inset = CHROME_INSET;
+  _gfx.setTextSize(DISPLAY_TEXT_SIZE);
+#endif
   _gfx.setTextColor(COLOR_DIM, COLOR_PANEL);
-  _gfx.setCursor(CHROME_INSET, height() - 28);
+  _gfx.setCursor(inset, height() - 24);
   _gfx.print(left);
   if (right && right[0]) {
     int16_t x1 = 0;
@@ -152,9 +187,9 @@ void DisplayPort::footer(const char* left, const char* right) {
     uint16_t tw = 0;
     uint16_t th = 0;
     _gfx.getTextBounds(right, 0, 0, &x1, &y1, &tw, &th);
-    _gfx.setCursor(max(static_cast<int>(CHROME_INSET),
-                       static_cast<int>(width()) - static_cast<int>(tw) - CHROME_INSET),
-                   height() - 28);
+    _gfx.setCursor(max(static_cast<int>(inset),
+                       static_cast<int>(width()) - static_cast<int>(tw) - inset),
+                   height() - 24);
     _gfx.print(right);
   }
 }
@@ -162,7 +197,7 @@ void DisplayPort::footer(const char* left, const char* right) {
 void DisplayPort::message(const char* title, const char* body, uint16_t color) {
   clear();
   header(title);
-  _gfx.setTextSize(2);
+  _gfx.setTextSize(DISPLAY_TEXT_SIZE);
   _gfx.setTextColor(color, COLOR_BG);
   int y = 72;
   const char* p = body;
@@ -182,29 +217,53 @@ void DisplayPort::message(const char* title, const char* body, uint16_t color) {
 }
 
 void DisplayPort::setBrightness(uint8_t brightness) {
+#if defined(CUBE_BOY_LCD2)
+  digitalWrite(PIN_LCD_BL, brightness ? HIGH : LOW);
+#else
   if (_amoled) _amoled->setBrightness(brightness);
+#endif
 }
 
 void DisplayPort::blitRgb565(int16_t x, int16_t y, uint16_t* pixels,
                              uint16_t w, uint16_t h) {
+#if defined(CUBE_BOY_LCD2)
+  if (!_ready || !_lcd || !pixels || w == 0 || h == 0) return;
+  _lcd->draw16bitRGBBitmap(x, y, pixels, w, h);
+#else
   if (!_ready || !_amoled || !pixels || w == 0 || h == 0) return;
   _amoled->startWrite();
   _amoled->setAddrWindow(x, y, w, h);
   _amoled->writePixels(pixels, static_cast<uint32_t>(w) * h);
   _amoled->endWrite();
+#endif
 }
 
 void DisplayPort::beginBlit(int16_t x, int16_t y, uint16_t w, uint16_t h) {
+#if defined(CUBE_BOY_LCD2)
+  if (!_ready || !_lcd) return;
+  _lcd->startWrite();
+  _lcd->setAddrWindow(x, y, w, h);
+#else
   if (!_ready || !_amoled) return;
   _amoled->startWrite();
   _amoled->setAddrWindow(x, y, w, h);
+#endif
 }
 
 void DisplayPort::blitBytes(const uint8_t* data, size_t len) {
+#if defined(CUBE_BOY_LCD2)
+  if (!_ready || !_lcd || !data || len == 0) return;
+  _lcd->writeBytes(const_cast<uint8_t*>(data), len);
+#else
   if (!_ready || !_bus || !data || len == 0) return;
   _bus->writeBytes(const_cast<uint8_t*>(data), len);
+#endif
 }
 
 void DisplayPort::endBlit() {
+#if defined(CUBE_BOY_LCD2)
+  if (_ready && _lcd) _lcd->endWrite();
+#else
   if (_ready && _amoled) _amoled->endWrite();
+#endif
 }

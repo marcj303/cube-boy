@@ -3,7 +3,16 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PORT="${1:-}"
-FQBN="esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,USBMode=hwcdc,CDCOnBoot=cdc,PartitionScheme=custom"
+PROFILE="${2:-waveshare}"
+case "${PROFILE}" in
+  waveshare)
+    FQBN="esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,USBMode=hwcdc,CDCOnBoot=cdc,PartitionScheme=custom"
+    ;;
+  lcd2)
+    FQBN="esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,USBMode=default,CDCOnBoot=cdc,PartitionScheme=custom,FlashMode=qio"
+    ;;
+  *) echo "[flash] unknown profile: ${PROFILE} (expected waveshare or lcd2)"; exit 2 ;;
+esac
 
 ARDUINO_CLI="${ARDUINO_CLI:-$(command -v arduino-cli || true)}"
 if [[ -z "${ARDUINO_CLI}" && -x /opt/homebrew/bin/arduino-cli ]]; then
@@ -24,9 +33,9 @@ if [[ -z "${PORT}" ]]; then
   exit 1
 fi
 
-if [[ ! -f "${ROOT}/dist/launcher/cube-boy.ino.bin" ]]; then
+if [[ ! -f "${ROOT}/dist/launcher/cube-boy.ino.bin" || "${PROFILE}" == "lcd2" ]]; then
   echo "[flash] launcher build missing; compiling first"
-  "${ROOT}/tools/build-launcher.sh"
+  "${ROOT}/tools/build-launcher.sh" "${PROFILE}"
 fi
 
 echo "[flash] touching ${PORT} at 1200 baud"

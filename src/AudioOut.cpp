@@ -1,7 +1,10 @@
 #include "AudioOut.h"
 
-#include <WaveshareAmoledSensors.h>
 #include <esp_timer.h>
+
+#if !defined(CUBE_BOY_LCD2)
+#include <WaveshareAmoledSensors.h>
+#endif
 
 #include "driver/i2s_std.h"
 
@@ -20,10 +23,16 @@ bool discard = false;
 }  // namespace
 
 bool AudioOut::begin() {
+#if defined(CUBE_BOY_LCD2)
+  ready = false;
+  Serial.println("[audio] unavailable: LCD-2 has no onboard codec; running silent");
+  return false;
+#else
   tx = WaveshareAmoled::Sensors::Audio::pcmTxHandle();
   ready = (tx != nullptr);
   if (!ready) Serial.println("[audio] unavailable: no I2S TX channel; running silent");
   return ready;
+#endif
 }
 
 bool AudioOut::available() { return ready; }
