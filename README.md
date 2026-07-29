@@ -73,10 +73,3 @@ this board in the Starbeam firmware.
 This project does not include, bundle, or distribute any ROMs. Place legally
 dumped `.gb`/`.gbc` files in `/roms` or any subfolder on the microSD card
 yourself.
-
-## Legacy RPG catalog
-
-The original RPG Cube touchscreen game launcher and its 14-game
-`StoryGameLite` catalog were retired when this repo became Cube Boy. That
-work lives on unchanged in the sibling
-[rpg-cube-archive](../rpg-cube-archive) repo.
