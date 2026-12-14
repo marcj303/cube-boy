@@ -5,13 +5,13 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PORT="${1:-}"
 PROFILE="${2:-waveshare}"
 case "${PROFILE}" in
-  waveshare)
+  waveshare|amoled206)
     FQBN="esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,USBMode=hwcdc,CDCOnBoot=cdc,PartitionScheme=custom"
     ;;
   lcd2)
     FQBN="esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,USBMode=default,CDCOnBoot=cdc,PartitionScheme=custom,FlashMode=qio"
     ;;
-  *) echo "[flash] unknown profile: ${PROFILE} (expected waveshare or lcd2)"; exit 2 ;;
+  *) echo "[flash] unknown profile: ${PROFILE} (expected waveshare, amoled206, or lcd2)"; exit 2 ;;
 esac
 
 ARDUINO_CLI="${ARDUINO_CLI:-$(command -v arduino-cli || true)}"
@@ -56,10 +56,9 @@ if [[ -z "${PORT}" ]]; then
   exit 1
 fi
 
-if [[ ! -f "${ROOT}/dist/launcher/cube-boy.ino.bin" || "${PROFILE}" == "lcd2" ]]; then
-  echo "[flash] launcher build missing; compiling first"
-  "${ROOT}/tools/build-launcher.sh" "${PROFILE}"
-fi
+# dist/launcher holds the last profile built, which can be for another board.
+echo "[flash] compiling profile ${PROFILE}"
+"${ROOT}/tools/build-launcher.sh" "${PROFILE}"
 
 echo "[flash] touching ${PORT} at 1200 baud"
 # BSD stty takes -f, GNU stty takes -F.

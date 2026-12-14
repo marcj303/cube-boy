@@ -6,6 +6,7 @@ constexpr uint32_t SERIAL_BAUD = 115200;
 
 #if defined(CUBE_BOY_LCD2)
 
+constexpr const char* BOARD_NAME = "LCD-2";
 constexpr uint16_t LCD_WIDTH = 240;
 constexpr uint16_t LCD_HEIGHT = 320;
 constexpr int16_t UI_ORIGIN_X = 0;
@@ -44,11 +45,49 @@ constexpr bool BOARD_HAS_AMOLED_EXPANDER = false;
 
 #else
 
-constexpr uint16_t LCD_WIDTH = 368;
-constexpr uint16_t LCD_HEIGHT = 448;
+#if defined(CUBE_BOY_AMOLED206)
+
+// Waveshare ESP32-S3-Touch-AMOLED-2.06: CO5300, QSPI.
+constexpr const char* BOARD_NAME = "AMOLED-2.06";
+constexpr const char* AMOLED_PANEL_NAME = "CO5300";
+constexpr uint16_t PANEL_WIDTH = 410;
+constexpr uint16_t PANEL_HEIGHT = 502;
+// The visible area starts at CO5300 column 22.
+constexpr uint8_t AMOLED_COL_OFFSET = 22;
+// Centers the 368x448 UI canvas. The vendor BSP aligns every CO5300 window
+// start to an even column and row, so both values are even.
+constexpr int16_t UI_ORIGIN_X = 20;
+constexpr int16_t UI_ORIGIN_Y = 26;
+constexpr int PIN_LCD_RST = 8;
+constexpr int PIN_TOUCH_INT = 38;
+constexpr bool BOARD_HAS_AMOLED_EXPANDER = false;
+// CO5300 QSPI clock: the Arduino_ESP32QSPI default. 80 MHz is not verified
+// on this panel.
+constexpr int32_t AMOLED_QSPI_HZ = 40000000;
+
+#else
+
+constexpr const char* BOARD_NAME = "AMOLED";
+constexpr const char* AMOLED_PANEL_NAME = "SH8601";
+constexpr uint16_t PANEL_WIDTH = 368;
+constexpr uint16_t PANEL_HEIGHT = 448;
 // Panel position of the LCD_WIDTH x LCD_HEIGHT UI canvas.
 constexpr int16_t UI_ORIGIN_X = 0;
 constexpr int16_t UI_ORIGIN_Y = 0;
+constexpr int PIN_LCD_RST = -1;
+constexpr int PIN_TOUCH_INT = 21;
+constexpr bool BOARD_HAS_AMOLED_EXPANDER = true;
+// SH8601 QSPI clock. The library default is 40 MHz; 80 MHz halves the frame
+// wire time and survived a soak test on this panel. Drop back to 40000000 at
+// the first sign of artifacts or lockups.
+constexpr int32_t AMOLED_QSPI_HZ = 80000000;
+
+#endif
+
+// UI canvas size. The layout code uses these coordinates on every AMOLED
+// board.
+constexpr uint16_t LCD_WIDTH = 368;
+constexpr uint16_t LCD_HEIGHT = 448;
 constexpr uint8_t LCD_ROTATION = 0;
 constexpr uint8_t DISPLAY_TEXT_SIZE = 3;
 
@@ -58,12 +97,10 @@ constexpr int PIN_LCD_SDIO2 = 6;
 constexpr int PIN_LCD_SDIO3 = 7;
 constexpr int PIN_LCD_SCLK = 11;
 constexpr int PIN_LCD_CS = 12;
-constexpr int PIN_LCD_RST = -1;
 
 constexpr int PIN_TOUCH_SDA = 15;
 constexpr int PIN_TOUCH_SCL = 14;
 constexpr int PIN_TOUCH_RST = -1;
-constexpr int PIN_TOUCH_INT = 21;
 
 constexpr int PIN_SD_CLK = 2;
 constexpr int PIN_SD_CMD = 1;
@@ -73,14 +110,9 @@ constexpr int PIN_SD_CS = -1;
 constexpr int PIN_BOOT_BUTTON = 0;
 constexpr bool BOOT_BUTTON_ACTIVE_LOW = true;
 constexpr bool BOARD_HAS_AUDIO = true;
-constexpr bool BOARD_HAS_AMOLED_EXPANDER = true;
 
 constexpr uint8_t AMOLED_EXPANDER_I2C_ADDR = 0x20;
 constexpr uint8_t AMOLED_BRIGHTNESS = 220;
-// SH8601 QSPI clock. The library default is 40 MHz; 80 MHz halves the frame
-// wire time and survived a soak test on this panel. Drop back to 40000000 at
-// the first sign of artifacts or lockups.
-constexpr int32_t AMOLED_QSPI_HZ = 80000000;
 
 #endif
 

@@ -357,7 +357,7 @@ void blitFrame() {
 #else
   // Fused 2x scale + LE->BE swap into an internal DMA strip, streamed with raw
   // RAMWRC bursts (Arduino_ESP32QSPI::writeBytes DMAs straight from our
-  // buffer). No PSRAM in the video path; the SH8601 wants big-endian RGB565.
+  // buffer). No PSRAM in the video path; the panel wants big-endian RGB565.
   // A strip of 8 source rows = 16 display rows = 10,240 B = five full
   // 2,048-byte DMA chunks, so all 18 bursts hit the QSPI chunk size exactly.
   constexpr int16_t kStripSrcRows = 8;
@@ -841,8 +841,7 @@ void handlePickerTap(uint16_t x, uint16_t y) {
 void romLauncherSetup() {
   Serial.begin(SERIAL_BAUD);
   delay(250);
-  Serial.println(BOARD_HAS_AUDIO ? "\n[boot] Cube Boy AMOLED"
-                                 : "\n[boot] Cube Boy LCD-2");
+  Serial.printf("\n[boot] Cube Boy %s\n", BOARD_NAME);
   pinMode(PIN_BOOT_BUTTON, INPUT_PULLUP);
   {
     // Theme must be live before the first pixel (display.begin clears to bg).

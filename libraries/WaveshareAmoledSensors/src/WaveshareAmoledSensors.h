@@ -32,10 +32,17 @@ constexpr int kPinScl = 14;
 
 // ES8311 I2S pinout for this board.
 constexpr int kPinI2sMck = 16;
+#if defined(CUBE_BOY_AMOLED206)
+// AMOLED-2.06 pinout. GPIO8 and GPIO9 are the panel and touch resets there.
+constexpr int kPinI2sBck = 41;
+constexpr int kPinI2sDin = 42;   // codec -> ESP (mic capture)
+constexpr int kPinI2sDout = 40;  // ESP -> codec (speaker)
+#else
 constexpr int kPinI2sBck = 9;
 constexpr int kPinI2sDin = 10;   // codec -> ESP (mic capture)
-constexpr int kPinI2sWs = 45;
 constexpr int kPinI2sDout = 8;   // ESP -> codec (speaker)
+#endif
+constexpr int kPinI2sWs = 45;
 constexpr int kPinPaEnable = 46; // power-amplifier enable
 
 // Initialize every available subsystem on the shared Wire bus. Safe to call

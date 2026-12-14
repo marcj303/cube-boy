@@ -10,12 +10,16 @@ case "${PROFILE}" in
     FQBN="esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,USBMode=hwcdc,CDCOnBoot=cdc,PartitionScheme=custom"
     EXTRA_FLAGS=(--build-property "compiler.cpp.extra_flags=")
     ;;
+  amoled206)
+    FQBN="esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,USBMode=hwcdc,CDCOnBoot=cdc,PartitionScheme=custom"
+    EXTRA_FLAGS=(--build-property "compiler.cpp.extra_flags=-DCUBE_BOY_AMOLED206=1")
+    ;;
   lcd2)
     FQBN="esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,USBMode=default,CDCOnBoot=cdc,PartitionScheme=custom,FlashMode=qio"
     EXTRA_FLAGS=(--build-property "compiler.cpp.extra_flags=-DCUBE_BOY_LCD2=1")
     ;;
   *)
-    echo "[launcher] unknown profile: ${PROFILE} (expected waveshare or lcd2)"
+    echo "[launcher] unknown profile: ${PROFILE} (expected waveshare, amoled206, or lcd2)"
     exit 2
     ;;
 esac

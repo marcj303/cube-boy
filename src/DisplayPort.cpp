@@ -153,9 +153,14 @@ bool DisplayPort::begin() {
 
   _bus = new Arduino_ESP32QSPI(PIN_LCD_CS, PIN_LCD_SCLK, PIN_LCD_SDIO0,
                                PIN_LCD_SDIO1, PIN_LCD_SDIO2, PIN_LCD_SDIO3);
-  _amoled = new Arduino_SH8601(_bus, PIN_LCD_RST, LCD_ROTATION, LCD_WIDTH, LCD_HEIGHT);
+#if defined(CUBE_BOY_AMOLED206)
+  _amoled = new Arduino_CO5300(_bus, PIN_LCD_RST, LCD_ROTATION, PANEL_WIDTH,
+                               PANEL_HEIGHT, AMOLED_COL_OFFSET, 0, 0, 0);
+#else
+  _amoled = new Arduino_SH8601(_bus, PIN_LCD_RST, LCD_ROTATION, PANEL_WIDTH, PANEL_HEIGHT);
+#endif
   if (!_amoled->begin(AMOLED_QSPI_HZ)) {
-    Serial.println("[display] SH8601 init failed");
+    Serial.printf("[display] %s init failed\n", AMOLED_PANEL_NAME);
     return false;
   }
 
