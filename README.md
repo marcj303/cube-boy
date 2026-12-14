@@ -47,8 +47,10 @@ Requires `arduino-cli` with the `esp32:esp32` core installed (see
 
 ```bash
 ./tools/build-launcher.sh waveshare       # compile AMOLED firmware
+./tools/build-launcher.sh amoled206        # compile AMOLED-2.06 firmware
 ./tools/build-launcher.sh lcd2             # compile LCD-2 firmware
 ./tools/flash-launcher.sh [port] waveshare # upload AMOLED firmware
+./tools/flash-launcher.sh [port] amoled206 # upload AMOLED-2.06 firmware
 ./tools/flash-launcher.sh [port] lcd2      # upload LCD-2 firmware
 ```
 
@@ -67,6 +69,12 @@ until it has been uploaded and exercised on the physical board.
 The LCD-2 target is portrait with USB-C at the bottom. Its CST816D touch
 coordinates use the same direct, unswapped portrait mapping already proven on
 this board in the Starbeam firmware.
+
+The `amoled206` profile targets the [Waveshare ESP32-S3-Touch-AMOLED-2.06](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-2.06):
+410×502 CO5300 AMOLED, FT3168 touch, microSD, ES8311 audio, and 8 MB PSRAM.
+Cube Boy draws the same layout as on the 1.8, centered on the larger screen.
+The 2.06 build is compile-ready until it has been uploaded and exercised on
+the physical board.
 
 ## No ROMs included
 

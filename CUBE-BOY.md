@@ -36,6 +36,15 @@ direct CST816D register mapping from the Starbeam project. LCD and TF use the
 same ESP32 SPI host with independent chip selects, the display runs at 40 MHz,
 and the LCD-2 profile uses native USB CDC with QIO flash. Its compact picker
 shows five rows per page so pagination and the footer do not overlap.
+
+The `amoled206` profile targets the Waveshare ESP32-S3-Touch-AMOLED-2.06 with
+a CO5300 410×502 QSPI AMOLED, FT3168 touch, SD_MMC storage, and the ES8311
+codec. It shares the AMOLED code path with `waveshare`. The same 368×448 UI is
+centered on the larger panel, with a border of 20 to 28 px
+(`UI_ORIGIN_X`/`UI_ORIGIN_Y` in `src/BoardConfig.h`). The panel runs at 40 MHz
+QSPI, because 80 MHz is not tested on the CO5300. Build with
+`./tools/build-launcher.sh amoled206` and flash with
+`./tools/flash-launcher.sh [port] amoled206`. The profile is `compile-ready`.
 - `partitions.csv` — the flash partition table.
 
 ## GB and GBC
