@@ -17,7 +17,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 find_tool() {
   local name="$1"
   local found
-  found="$(find "${HOME}/Library/Arduino15/packages/esp32/tools" -name "${name}" -type f 2>/dev/null | head -1)"
+  # arduino-cli data directory: ~/Library/Arduino15 on macOS, ~/.arduino15 on Linux.
+  found="$(find "${HOME}/Library/Arduino15/packages/esp32/tools" \
+    "${HOME}/.arduino15/packages/esp32/tools" -name "${name}" -type f 2>/dev/null | head -1)"
   if [[ -z "${found}" ]]; then
     found="$(command -v "${name}" || true)"
   fi
