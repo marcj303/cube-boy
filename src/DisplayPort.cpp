@@ -9,8 +9,47 @@ constexpr int16_t FOOTER_HEIGHT = 38;
 #define FOOTER_RULE theme::kPanelAlt
 }
 
+namespace {
+// Bridge coordinates are UI canvas coordinates. The driver takes panel
+// coordinates, offset by UI_ORIGIN_X/UI_ORIGIN_Y. Drawing outside the canvas
+// is dropped, so it never reaches the panel border.
+
+// Maps a canvas point to the panel. Returns false outside the canvas.
+bool pointToPanel(int16_t& x, int16_t& y) {
+  if (x < 0 || y < 0 || x >= LCD_WIDTH || y >= LCD_HEIGHT) return false;
+  x += UI_ORIGIN_X;
+  y += UI_ORIGIN_Y;
+  return true;
+}
+
+// Clips a canvas rectangle to the canvas and maps it to the panel. Returns
+// false if nothing is left.
+bool rectToPanel(int16_t& x, int16_t& y, int16_t& w, int16_t& h) {
+  if (w < 0) { x += w + 1; w = -w; }
+  if (h < 0) { y += h + 1; h = -h; }
+  if (x < 0) { w += x; x = 0; }
+  if (y < 0) { h += y; y = 0; }
+  if (x + w > LCD_WIDTH) w = LCD_WIDTH - x;
+  if (y + h > LCD_HEIGHT) h = LCD_HEIGHT - y;
+  if (w <= 0 || h <= 0) return false;
+  x += UI_ORIGIN_X;
+  y += UI_ORIGIN_Y;
+  return true;
+}
+
+bool vLineToPanel(int16_t& x, int16_t& y, int16_t& h) {
+  int16_t w = 1;
+  return rectToPanel(x, y, w, h);
+}
+
+bool hLineToPanel(int16_t& x, int16_t& y, int16_t& w) {
+  int16_t h = 1;
+  return rectToPanel(x, y, w, h);
+}
+}
+
 void ArduinoGfxBridge::drawPixel(int16_t x, int16_t y, uint16_t color) {
-  if (_driver) _driver->drawPixel(x, y, color);
+  if (_driver && pointToPanel(x, y)) _driver->drawPixel(x, y, color);
 }
 
 void ArduinoGfxBridge::startWrite() {
@@ -18,25 +57,29 @@ void ArduinoGfxBridge::startWrite() {
 }
 
 void ArduinoGfxBridge::writePixel(int16_t x, int16_t y, uint16_t color) {
-  if (_driver) _driver->writePixel(x, y, color);
+  if (_driver && pointToPanel(x, y)) _driver->writePixel(x, y, color);
 }
 
 void ArduinoGfxBridge::writeFillRect(int16_t x, int16_t y, int16_t w, int16_t h,
                                      uint16_t color) {
-  if (_driver) _driver->writeFillRect(x, y, w, h, color);
+  if (_driver && rectToPanel(x, y, w, h)) _driver->writeFillRect(x, y, w, h, color);
 }
 
 void ArduinoGfxBridge::writeFastVLine(int16_t x, int16_t y, int16_t h, uint16_t color) {
-  if (_driver) _driver->writeFastVLine(x, y, h, color);
+  if (_driver && vLineToPanel(x, y, h)) _driver->writeFastVLine(x, y, h, color);
 }
 
 void ArduinoGfxBridge::writeFastHLine(int16_t x, int16_t y, int16_t w, uint16_t color) {
-  if (_driver) _driver->writeFastHLine(x, y, w, color);
+  if (_driver && hLineToPanel(x, y, w)) _driver->writeFastHLine(x, y, w, color);
 }
 
+// Diagonal lines are not clipped to the canvas.
 void ArduinoGfxBridge::writeLine(int16_t x0, int16_t y0, int16_t x1, int16_t y1,
                                  uint16_t color) {
-  if (_driver) _driver->writeLine(x0, y0, x1, y1, color);
+  if (_driver) {
+    _driver->writeLine(x0 + UI_ORIGIN_X, y0 + UI_ORIGIN_Y, x1 + UI_ORIGIN_X,
+                       y1 + UI_ORIGIN_Y, color);
+  }
 }
 
 void ArduinoGfxBridge::endWrite() {
@@ -52,21 +95,22 @@ void ArduinoGfxBridge::invertDisplay(bool inverted) {
   if (_driver) _driver->invertDisplay(inverted);
 }
 
+// Fills the whole panel, so any border around the UI canvas takes the color.
 void ArduinoGfxBridge::fillScreen(uint16_t color) {
   if (_driver) _driver->fillScreen(color);
 }
 
 void ArduinoGfxBridge::fillRect(int16_t x, int16_t y, int16_t w, int16_t h,
                                 uint16_t color) {
-  if (_driver) _driver->fillRect(x, y, w, h, color);
+  if (_driver && rectToPanel(x, y, w, h)) _driver->fillRect(x, y, w, h, color);
 }
 
 void ArduinoGfxBridge::drawFastVLine(int16_t x, int16_t y, int16_t h, uint16_t color) {
-  if (_driver) _driver->drawFastVLine(x, y, h, color);
+  if (_driver && vLineToPanel(x, y, h)) _driver->drawFastVLine(x, y, h, color);
 }
 
 void ArduinoGfxBridge::drawFastHLine(int16_t x, int16_t y, int16_t w, uint16_t color) {
-  if (_driver) _driver->drawFastHLine(x, y, w, color);
+  if (_driver && hLineToPanel(x, y, w)) _driver->drawFastHLine(x, y, w, color);
 }
 
 bool DisplayPort::begin() {
@@ -90,18 +134,20 @@ bool DisplayPort::begin() {
 #else
   // Fast-mode I2C: every AMOLED bus peer supports 400 kHz, and touch polling
   // during gameplay is otherwise a blocking tax at the 100 kHz default.
-  if (!_expander.begin(AMOLED_EXPANDER_I2C_ADDR, &Wire)) {
-    Serial.println("[display] XCA9554 not found; trying AMOLED init anyway");
-  } else {
-    for (uint8_t pin = 0; pin < 3; pin++) {
-      _expander.pinMode(pin, OUTPUT);
-      _expander.digitalWrite(pin, LOW);
-    }
-    _expander.pinMode(7, OUTPUT);
-    _expander.digitalWrite(7, HIGH);
-    delay(20);
-    for (uint8_t pin = 0; pin < 3; pin++) {
-      _expander.digitalWrite(pin, HIGH);
+  if (BOARD_HAS_AMOLED_EXPANDER) {
+    if (!_expander.begin(AMOLED_EXPANDER_I2C_ADDR, &Wire)) {
+      Serial.println("[display] XCA9554 not found; trying AMOLED init anyway");
+    } else {
+      for (uint8_t pin = 0; pin < 3; pin++) {
+        _expander.pinMode(pin, OUTPUT);
+        _expander.digitalWrite(pin, LOW);
+      }
+      _expander.pinMode(7, OUTPUT);
+      _expander.digitalWrite(7, HIGH);
+      delay(20);
+      for (uint8_t pin = 0; pin < 3; pin++) {
+        _expander.digitalWrite(pin, HIGH);
+      }
     }
   }
 
@@ -226,6 +272,8 @@ void DisplayPort::setBrightness(uint8_t brightness) {
 
 void DisplayPort::blitRgb565(int16_t x, int16_t y, uint16_t* pixels,
                              uint16_t w, uint16_t h) {
+  x += UI_ORIGIN_X;
+  y += UI_ORIGIN_Y;
 #if defined(CUBE_BOY_LCD2)
   if (!_ready || !_lcd || !pixels || w == 0 || h == 0) return;
   _lcd->draw16bitRGBBitmap(x, y, pixels, w, h);
@@ -239,6 +287,8 @@ void DisplayPort::blitRgb565(int16_t x, int16_t y, uint16_t* pixels,
 }
 
 void DisplayPort::beginBlit(int16_t x, int16_t y, uint16_t w, uint16_t h) {
+  x += UI_ORIGIN_X;
+  y += UI_ORIGIN_Y;
 #if defined(CUBE_BOY_LCD2)
   if (!_ready || !_lcd) return;
   _lcd->startWrite();

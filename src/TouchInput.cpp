@@ -8,9 +8,11 @@
 #endif
 
 namespace {
+// Maps panel coordinates to UI canvas coordinates. A touch on the border
+// clamps to the nearest canvas edge.
 void remapTouch(int32_t rawX, int32_t rawY, uint16_t& outX, uint16_t& outY) {
-  outX = static_cast<uint16_t>(constrain(rawX, 0, LCD_WIDTH - 1));
-  outY = static_cast<uint16_t>(constrain(rawY, 0, LCD_HEIGHT - 1));
+  outX = static_cast<uint16_t>(constrain(rawX - UI_ORIGIN_X, 0, LCD_WIDTH - 1));
+  outY = static_cast<uint16_t>(constrain(rawY - UI_ORIGIN_Y, 0, LCD_HEIGHT - 1));
 }
 
 #if !defined(CUBE_BOY_LCD2)

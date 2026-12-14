@@ -8,6 +8,8 @@ constexpr uint32_t SERIAL_BAUD = 115200;
 
 constexpr uint16_t LCD_WIDTH = 240;
 constexpr uint16_t LCD_HEIGHT = 320;
+constexpr int16_t UI_ORIGIN_X = 0;
+constexpr int16_t UI_ORIGIN_Y = 0;
 constexpr uint8_t LCD_ROTATION = 0;
 constexpr uint8_t DISPLAY_TEXT_SIZE = 1;
 constexpr int32_t LCD_SPI_HZ = 40000000;
@@ -44,6 +46,9 @@ constexpr bool BOARD_HAS_AMOLED_EXPANDER = false;
 
 constexpr uint16_t LCD_WIDTH = 368;
 constexpr uint16_t LCD_HEIGHT = 448;
+// Panel position of the LCD_WIDTH x LCD_HEIGHT UI canvas.
+constexpr int16_t UI_ORIGIN_X = 0;
+constexpr int16_t UI_ORIGIN_Y = 0;
 constexpr uint8_t LCD_ROTATION = 0;
 constexpr uint8_t DISPLAY_TEXT_SIZE = 3;
 

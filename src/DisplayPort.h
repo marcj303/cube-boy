@@ -60,7 +60,7 @@ private:
 #if defined(CUBE_BOY_LCD2)
   Arduino_ST7789* _lcd = nullptr;
 #else
-  Arduino_SH8601* _amoled = nullptr;
+  Arduino_OLED* _amoled = nullptr;
 #endif
   ArduinoGfxBridge _gfx{LCD_WIDTH, LCD_HEIGHT};
 #if !defined(CUBE_BOY_LCD2)
