@@ -17,6 +17,7 @@ SD_MMC, ES8311 audio, power management, and USB serial boot diagnostics.
 - `libraries/Arduino_DriveBus`, `GFX_Library_for_Arduino`, etc. — bundled
   Waveshare/Arduino display and touch drivers.
 - `tools/` — build, flash, and boot-safety check scripts.
+- `partitions.csv` — the flash partition table.
 
 ## Board profiles
 
@@ -45,7 +46,6 @@ centered on the larger panel, with a border of 20 to 28 px
 QSPI, because 80 MHz is not tested on the CO5300. Build with
 `./tools/build-launcher.sh amoled206` and flash with
 `./tools/flash-launcher.sh [port] amoled206`. The profile is `compile-ready`.
-- `partitions.csv` — the flash partition table.
 
 ## GB and GBC
 
