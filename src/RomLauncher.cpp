@@ -11,6 +11,15 @@
 #endif
 #include <esp_heap_caps.h>
 #include <esp_system.h>
+// The USB PHY switch-back writes ESP32-S3 RTC registers.
+// USBMode=default starts TinyUSB before setup() with every registered interface.
+#if CONFIG_IDF_TARGET_ESP32S3 && CONFIG_TINYUSB_MSC_ENABLED && ARDUINO_USB_MODE
+#define CUBE_USB_DRIVE 1
+#include <USB.h>
+#include <USBMSC.h>
+#include <soc/rtc_cntl_reg.h>
+#include <tusb.h>
+#endif
 
 #include "AudioOut.h"
 #include "BoardConfig.h"
@@ -535,6 +544,112 @@ bool bootPressed() {
   return digitalRead(PIN_BOOT_BUTTON) == LOW;
 }
 
+#if CUBE_USB_DRIVE
+// USB drive mode exposes the SD card to the host as a mass-storage device.
+// The firmware must not access the FAT filesystem while the host owns it.
+// The only exit is a restart.
+USBMSC usbDrive;
+bool usbDriveActive = false;
+volatile bool usbDriveStopped = false;
+
+int32_t usbDriveRead(uint32_t lba, uint32_t offset, void* buffer, uint32_t bufsize) {
+  const uint32_t sector = CUBE_SD.sectorSize();
+  if (sector == 0 || offset != 0 || bufsize % sector != 0) return -1;
+  uint8_t* data = static_cast<uint8_t*>(buffer);
+  for (uint32_t i = 0; i < bufsize / sector; ++i) {
+    if (!CUBE_SD.readRAW(data + i * sector, lba + i)) return -1;
+  }
+  return bufsize;
+}
+
+int32_t usbDriveWrite(uint32_t lba, uint32_t offset, uint8_t* buffer, uint32_t bufsize) {
+  const uint32_t sector = CUBE_SD.sectorSize();
+  if (sector == 0 || offset != 0 || bufsize % sector != 0) return -1;
+  for (uint32_t i = 0; i < bufsize / sector; ++i) {
+    if (!CUBE_SD.writeRAW(buffer + i * sector, lba + i)) return -1;
+  }
+  return bufsize;
+}
+
+// Runs in the TinyUSB task.
+// A STOP without LoEj is a power-state change, not an eject.
+bool usbDriveStartStop(uint8_t, bool start, bool loadEject) {
+  if (!start && loadEject) usbDriveStopped = true;
+  return true;
+}
+
+// esp_restart() and a panic reset keep the RTC-domain PHY select bits.
+// With those bits set, USB Serial/JTAG has no USB pads.
+void returnUsbPhyToSerialJtag() {
+  CLEAR_PERI_REG_MASK(RTC_CNTL_USB_CONF_REG, RTC_CNTL_SW_HW_USB_PHY_SEL |
+                                                 RTC_CNTL_SW_USB_PHY_SEL |
+                                                 RTC_CNTL_USB_PAD_ENABLE);
+}
+
+[[noreturn]] void restartFromUsbDrive(bool connected) {
+  if (connected) {
+    tud_disconnect();
+    delay(100);  // The host must see the disconnect before USB Serial/JTAG attaches.
+  }
+  returnUsbPhyToSerialJtag();
+  esp_restart();
+}
+
+void enterUsbDrive() {
+  if (playing || !sdReady) return;
+  display.clear();
+  display.header("Cube Boy", "USB drive");
+  auto& g = display.gfx();
+#if defined(CUBE_BOY_LCD2)
+  g.setTextSize(1);
+  g.setCursor(18, 92);
+#else
+  g.setTextSize(DISPLAY_TEXT_SIZE);
+  g.setCursor(24, 92);
+#endif
+  g.setTextColor(COLOR_TEXT, COLOR_BG);
+  g.print("Copy ROMs to /roms");
+  display.footer("Eject before BOOT");
+
+  usbDrive.vendorID("CubeBoy");
+  usbDrive.productID("SD card");
+  usbDrive.productRevision("1.0");
+  usbDrive.onRead(usbDriveRead);
+  usbDrive.onWrite(usbDriveWrite);
+  usbDrive.onStartStop(usbDriveStartStop);
+  usbDrive.mediaPresent(true);
+  if (!usbDrive.begin(CUBE_SD.numSectors(), CUBE_SD.sectorSize())) {
+    Serial.println("[usb] drive setup failed");
+    drawPicker();
+    return;
+  }
+  Serial.println("[usb] drive mode; the serial console stops until restart");
+  Serial.flush();
+  USB.productName("Cube Boy SD");
+  if (!USB.begin()) restartFromUsbDrive(false);
+  usbDriveActive = true;
+}
+
+// A BOOT press and release, or a SCSI STOP from the host, restarts the board.
+void handleUsbDrive() {
+  static bool bootReleased = false;  // The entry hold must end first.
+  static bool bootDown = false;
+  static uint32_t bootDownAtMs = 0;
+  constexpr uint32_t kBootDebounceMs = 30;
+  const bool boot = bootPressed();
+  const uint32_t nowMs = millis();
+  if (boot && bootReleased && !bootDown) bootDownAtMs = nowMs;
+  if (!boot && bootDown && nowMs - bootDownAtMs >= kBootDebounceMs) usbDriveStopped = true;
+  if (!boot) bootReleased = true;
+  bootDown = boot && bootReleased;
+  if (usbDriveStopped) {
+    delay(200);  // Lets TinyUSB send the status for the STOP command.
+    restartFromUsbDrive(true);
+  }
+  delay(10);
+}
+#endif
+
 void exitToPicker() {
   gameBoy.stop();  // flushes pending SRAM
   playing = false;
@@ -839,6 +954,9 @@ void handlePickerTap(uint16_t x, uint16_t y) {
 }  // namespace
 
 void romLauncherSetup() {
+#if CUBE_USB_DRIVE
+  returnUsbPhyToSerialJtag();  // Recovers the console after a crash in drive mode.
+#endif
   Serial.begin(SERIAL_BAUD);
   delay(250);
   Serial.printf("\n[boot] Cube Boy %s\n", BOARD_NAME);
@@ -899,12 +1017,19 @@ void romLauncherSetup() {
 }
 
 void romLauncherLoop() {
+#if CUBE_USB_DRIVE
+  if (usbDriveActive) {
+    handleUsbDrive();
+    return;
+  }
+#endif
   handleSerialConsole();
 
   // BOOT button state machine. During gameplay a short press (released before
   // the hold threshold) toggles the pause menu; holding for 3 s flushes the
   // SRAM save and returns to the picker. A short press can therefore never
   // exit a game. In the picker a short press keeps its old meaning: rescan.
+  // A 3 s hold in the picker enters USB drive mode.
   static uint32_t bootDownAtMs = 0;
   static bool bootHeld = false;
   static bool bootConsumed = false;
@@ -921,6 +1046,13 @@ void romLauncherLoop() {
     bootConsumed = true;  // swallow the eventual release
     exitToPicker();
   }
+#if CUBE_USB_DRIVE
+  if (boot && !bootConsumed && !playing && bootNowMs - bootDownAtMs >= kBootHoldExitMs) {
+    bootConsumed = true;
+    enterUsbDrive();
+    if (usbDriveActive) return;  // Touch handling below can open ROM files.
+  }
+#endif
   if (!boot && bootHeld && !bootConsumed && bootNowMs - bootDownAtMs >= kBootDebounceMs) {
     if (playing) {
       if (menuOpen) closeMenuResume(); else openPauseMenu();
