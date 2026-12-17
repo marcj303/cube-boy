@@ -67,12 +67,17 @@ The screen uses an integer 2x render of the native 160x144 Game Boy image
   The footer shows the page and the game count. The MENU pill in the header
   opens Settings. BOOT press rescans the card and returns to the list from
   Settings or Help. BOOT held 3 s enters USB drive mode on the AMOLED boards.
-- **Settings:** Volume −/+, Sound mute, Brightness −/+, Theme, USB drive
-  mode, Help, and Back. Tap the left half of a −/+ row to lower the value
-  and the right half to raise it. Brightness steps from 10 % to 100 % and
-  persists in NVS (`wamoledos/brightness`). The LCD-2 backlight is on or
-  off only, so its brightness is fixed. Help lists the picker and in-game
-  controls.
+- **Settings:** Volume −/+, Sound mute, Brightness −/+, Theme, Screen off,
+  USB drive mode, Help, and Back. Tap the left half of a −/+ row to lower
+  the value and the right half to raise it. Brightness steps from 10 % to
+  100 % and persists in NVS (`wamoledos/brightness`). The LCD-2 backlight is
+  on or off only, so its brightness is fixed. Help lists the picker and
+  in-game controls.
+- **Screen off:** after 2 min (default), 5 min, or never without a touch or
+  a BOOT press, the picker, Settings, Help, and the pause menu set the
+  brightness to 0 to protect the AMOLED from burn-in. The next touch or BOOT
+  press only wakes the screen. Gameplay and USB drive mode never blank the
+  screen. The choice persists in NVS (`wamoledos/screenOff`).
 - **In game:** a full-width 3x2 grid of large touch buttons (B / Up / A over
   Left / Down / Right), SEL and MENU pills in the top strip, and tapping the
   game image sends START. Pressed buttons flash a high-contrast style.

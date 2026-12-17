@@ -42,7 +42,7 @@ constexpr int16_t kScreenW = 160;
 constexpr int16_t kScreenH = 144;
 constexpr int16_t kControlTop = 188;
 constexpr int16_t kMenuBtnX = 158, kMenuBtnY = 2, kMenuBtnW = 74, kMenuBtnH = 24;
-constexpr int16_t kSettingsRowH = 34;
+constexpr int16_t kSettingsRowH = 32;
 #else
 constexpr uint8_t kPickerRows = 6;
 constexpr int16_t kScreenX = 24;
@@ -51,7 +51,7 @@ constexpr int16_t kScreenW = 320;
 constexpr int16_t kScreenH = 288;
 constexpr int16_t kControlTop = 332;
 constexpr int16_t kMenuBtnX = 248, kMenuBtnY = 2, kMenuBtnW = 112, kMenuBtnH = 28;
-constexpr int16_t kSettingsRowH = 52;
+constexpr int16_t kSettingsRowH = 48;
 #endif
 
 DisplayPort display;
@@ -84,6 +84,20 @@ bool fastForward = false;      // uncapped emulation, sparse draws, muted audio
 uint8_t soundVol = 70;         // persisted in NVS wamoledos/soundVol
 bool soundMuted = false;       // persisted in NVS wamoledos/soundMute
 uint8_t brightnessPct = 90;    // persisted in NVS wamoledos/brightness
+uint8_t screenOffChoice = 0;   // persisted in NVS wamoledos/screenOff
+bool screenDark = false;       // idle timeout set the brightness to 0
+
+struct ScreenOffChoice {
+  uint32_t ms;  // 0: never
+  const char* name;
+};
+constexpr ScreenOffChoice kScreenOffChoices[] = {
+    {2 * 60 * 1000, "2 min"},
+    {5 * 60 * 1000, "5 min"},
+    {0, "never"},
+};
+constexpr uint8_t kScreenOffChoiceCount =
+    sizeof(kScreenOffChoices) / sizeof(kScreenOffChoices[0]);
 
 // Per-second frame instrumentation. All accumulators are microseconds except
 // the counters; reported once per second so the serial link never becomes the
@@ -717,6 +731,18 @@ bool stepBrightness(bool up) {
 #endif
 }
 
+void nextScreenOff() {
+  screenOffChoice = (screenOffChoice + 1) % kScreenOffChoiceCount;
+  Preferences prefs;
+  prefs.begin("wamoledos", false);
+  prefs.putUChar("screenOff", screenOffChoice);
+  prefs.end();
+}
+
+void formatScreenOffRow(char* buf, size_t len) {
+  snprintf(buf, len, "Screen off: %s", kScreenOffChoices[screenOffChoice].name);
+}
+
 void formatBrightnessRow(char* buf, size_t len) {
 #if defined(CUBE_BOY_LCD2)
   snprintf(buf, len, "Brightness: fixed");
@@ -891,7 +917,7 @@ void handleMenuTap(uint16_t x, uint16_t y) {
 
 // ---- Picker settings (MENU pill in the ROM picker) -------------------------
 
-constexpr uint8_t kSettingsRows = 7;
+constexpr uint8_t kSettingsRows = 8;
 
 void drawSettings() {
   pickerScreen = PickerScreen::kSettings;
@@ -903,8 +929,11 @@ void drawSettings() {
   formatBrightnessRow(brightRow, sizeof(brightRow));
   char themeRow[28];
   formatThemeRow(themeRow, sizeof(themeRow));
+  char screenOffRow[28];
+  formatScreenOffRow(screenOffRow, sizeof(screenOffRow));
   const char* rows[kSettingsRows] = {
-      volRow, soundRowLabel(), brightRow, themeRow, "USB drive mode", "Help", "",
+      volRow,       soundRowLabel(),  brightRow, themeRow,
+      screenOffRow, "USB drive mode", "Help",    "",
   };
   constexpr int16_t kCardH = kSettingsRowH - 8;
   drawMenuRows(rows, kSettingsRows, kSettingsRowH, kCardH);
@@ -981,6 +1010,10 @@ void handleSettingsTap(uint16_t x, uint16_t y) {
       drawSettings();
       break;
     case 4:
+      nextScreenOff();
+      drawSettings();
+      break;
+    case 5:
 #if CUBE_USB_DRIVE
       if (sdReady) {
         enterUsbDrive();
@@ -992,10 +1025,10 @@ void handleSettingsTap(uint16_t x, uint16_t y) {
 #endif
       drawSettings();
       break;
-    case 5:
+    case 6:
       drawHelp();
       break;
-    case 6:
+    case 7:
       drawPicker();
       break;
   }
@@ -1187,6 +1220,8 @@ void romLauncherSetup() {
     soundMuted = prefs.getBool("soundMute", false);
     brightnessPct = prefs.getUChar("brightness", 90);
     if (brightnessPct < 10 || brightnessPct > 100) brightnessPct = 90;
+    screenOffChoice = prefs.getUChar("screenOff", 0);
+    if (screenOffChoice >= kScreenOffChoiceCount) screenOffChoice = 0;
     prefs.end();
   }
   applyBrightness();
@@ -1239,6 +1274,7 @@ void romLauncherLoop() {
     bootDownAtMs = bootNowMs;
     bootConsumed = false;
   }
+  if (boot && screenDark) bootConsumed = true;  // The wake press has no other action.
   if (boot && !bootConsumed && playing && bootNowMs - bootDownAtMs >= kBootHoldExitMs) {
     bootConsumed = true;  // swallow the eventual release
     exitToPicker();
@@ -1339,6 +1375,23 @@ void romLauncherLoop() {
       }
     }
   }
+
+  // A static AMOLED image burns in. Gameplay never blanks the screen.
+  static uint32_t lastInputMs = 0;
+  const uint32_t idleNowMs = millis();
+  const uint32_t screenOffMs = kScreenOffChoices[screenOffChoice].ms;
+  if (screenDark && (boot || down || gameActive)) {
+    screenDark = false;
+    applyBrightness();
+    touchDown = down;  // The wake touch has no other action.
+  }
+  if (boot || down || gameActive) {
+    lastInputMs = idleNowMs;
+  } else if (!screenDark && screenOffMs != 0 && idleNowMs - lastInputMs >= screenOffMs) {
+    screenDark = true;
+    display.setBrightness(0);
+  }
+
   if (!playing) {
     if (down && !touchDown) handlePickerTap(points[0].x, points[0].y);
     touchDown = down;
