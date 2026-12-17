@@ -78,6 +78,10 @@ The screen uses an integer 2x render of the native 160x144 Game Boy image
   brightness to 0 to protect the AMOLED from burn-in. The next touch or BOOT
   press only wakes the screen. Gameplay and USB drive mode never blank the
   screen. The choice persists in NVS (`wamoledos/screenOff`).
+- **Power off:** on the AMOLED boards, after 10 min without a touch or a
+  BOOT press on battery, the picker, Settings, Help, and the pause menu
+  flush the battery save and turn the board off through the AXP2101. USB
+  power keeps the board on. Press PWR to turn the board back on.
 - **In game:** a full-width 3x2 grid of large touch buttons (B / Up / A over
   Left / Down / Right), SEL and MENU pills in the top strip, and tapping the
   game image sends START. Pressed buttons flash a high-contrast style.
@@ -138,7 +142,8 @@ change on the S3's split caches) and reverted. The SH8601 panel has run at
 
 Digits or `+`/`-`/`x` select and start ROMs, `q` quits to the picker, `m`
 toggles the pause menu, `S`/`L` save/load the state slot, `f` toggles fast
-forward, `t` cycles the theme, `R` restarts the board, `i` lists state, and
+forward, `t` cycles the theme, `R` restarts the board, Ctrl-P (byte 0x10)
+powers off an AMOLED board even on USB power, `i` lists state, and
 w/a/s/d/j/k/g/h pulse
 Up/Left/Down/Right/B/A/SELECT/START. `[perf]` prints once per second during
 gameplay with frame timing, fps, skip/rebase counts, audio counters, and free

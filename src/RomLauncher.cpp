@@ -1034,6 +1034,27 @@ void handleSettingsTap(uint16_t x, uint16_t y) {
   }
 }
 
+#if !defined(CUBE_BOY_LCD2)
+// Flushes the battery save and unmounts the card before the PMU cuts power.
+// The board restarts if power is still on 1 s after the shutdown command.
+void powerOffNow() {
+  if (!WaveshareAmoled::Sensors::Battery::available()) {
+    Serial.println("[power] no PMU, power-off skipped");
+    return;
+  }
+  gameBoy.stop();
+  CUBE_SD.end();
+  Serial.println("[power] idle power-off");
+  Serial.flush();
+  delay(100);  // The host reads the USB CDC data after flush() returns.
+  WaveshareAmoled::Sensors::Battery::powerOff();
+  delay(1000);
+  Serial.println("[power] power-off FAILED, restarting");
+  Serial.flush();
+  esp_restart();
+}
+#endif
+
 // Serial debug console for bench verification: launch ROMs and pulse Game Boy
 // buttons without touching the screen. Digits start a ROM by index, 'q' quits
 // to the picker, 'i' lists state, 'm' toggles the pause menu, 'S'/'L' save and
@@ -1072,6 +1093,11 @@ void handleSerialConsole() {
       Serial.println("[dbg] restarting");
       Serial.flush();
       esp_restart();
+#if !defined(CUBE_BOY_LCD2)
+    } else if (c == 0x10) {
+      // Ctrl-P. The firmware never prints it, so a host tty echo cannot send it.
+      powerOffNow();
+#endif
     } else if (c == 'm') {
       if (playing) {
         if (menuOpen) closeMenuResume(); else openPauseMenu();
@@ -1391,6 +1417,21 @@ void romLauncherLoop() {
     screenDark = true;
     display.setBrightness(0);
   }
+#if !defined(CUBE_BOY_LCD2)
+  // USB power keeps the board on. The VBUS read is an I2C transaction.
+  // A failed read reports no VBUS, so 3 reads in a row must agree.
+  constexpr uint32_t kPowerOffMs = 10 * 60 * 1000;
+  static uint32_t lastVbusCheckMs = 0;
+  static uint8_t noVbusReads = 0;
+  if (!WaveshareAmoled::Sensors::Battery::available() ||
+      idleNowMs - lastInputMs < kPowerOffMs) {
+    noVbusReads = 0;
+  } else if (idleNowMs - lastVbusCheckMs >= 1000) {
+    lastVbusCheckMs = idleNowMs;
+    noVbusReads = WaveshareAmoled::Sensors::Battery::isVbusPresent() ? 0 : noVbusReads + 1;
+    if (noVbusReads >= 3) powerOffNow();
+  }
+#endif
 
   if (!playing) {
     if (down && !touchDown) handlePickerTap(points[0].x, points[0].y);
