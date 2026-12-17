@@ -203,3 +203,9 @@ AMOLED-2.06 state (2026-12-17): the picker, SD ROM enumeration, touch
 controls, `.sav` creation, and GB and GBC gameplay with audio are
 device-proven on the 2.06 at 40 MHz QSPI, with serial `[perf]` captures on
 record.
+
+Battery state (2026-12-17): the battery pill in the screen headers and the
+game strip, the hollow pill while charging, and the `[bat]` log are
+device-proven on the 2.06, with serial `[bat]` and `[perf]` captures on
+record during play. The amber and red levels, the gauge reading after a
+full AXP2101 power loss, and the AMOLED-1.8 board are not yet verified.
