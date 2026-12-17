@@ -83,6 +83,7 @@ PickerScreen pickerScreen = PickerScreen::kList;
 bool fastForward = false;      // uncapped emulation, sparse draws, muted audio
 uint8_t soundVol = 70;         // persisted in NVS wamoledos/soundVol
 bool soundMuted = false;       // persisted in NVS wamoledos/soundMute
+uint8_t brightnessPct = 90;    // persisted in NVS wamoledos/brightness
 
 // Per-second frame instrumentation. All accumulators are microseconds except
 // the counters; reported once per second so the serial link never becomes the
@@ -692,6 +693,38 @@ void nextTheme() {
   saveThemePref();
 }
 
+void applyBrightness() {
+  display.setBrightness(brightnessPct * 255 / 100);
+}
+
+// Returns false on a board with an on/off backlight.
+bool stepBrightness(bool up) {
+#if defined(CUBE_BOY_LCD2)
+  (void)up;
+  return false;
+#else
+  if (up) {
+    brightnessPct = brightnessPct > 90 ? 100 : brightnessPct + 10;
+  } else {
+    brightnessPct = brightnessPct < 20 ? 10 : brightnessPct - 10;
+  }
+  Preferences prefs;
+  prefs.begin("wamoledos", false);
+  prefs.putUChar("brightness", brightnessPct);
+  prefs.end();
+  applyBrightness();
+  return true;
+#endif
+}
+
+void formatBrightnessRow(char* buf, size_t len) {
+#if defined(CUBE_BOY_LCD2)
+  snprintf(buf, len, "Brightness: fixed");
+#else
+  snprintf(buf, len, "-  Brightness %u%%  +", brightnessPct);
+#endif
+}
+
 constexpr const char* kNoAudioStatus = "Audio unavailable on LCD-2";
 
 // Returns false on a board without audio.
@@ -858,7 +891,7 @@ void handleMenuTap(uint16_t x, uint16_t y) {
 
 // ---- Picker settings (MENU pill in the ROM picker) -------------------------
 
-constexpr uint8_t kSettingsRows = 6;
+constexpr uint8_t kSettingsRows = 7;
 
 void drawSettings() {
   pickerScreen = PickerScreen::kSettings;
@@ -866,12 +899,22 @@ void drawSettings() {
   display.header("Settings", menuStatus ? menuStatus : "BOOT: back");
   char volRow[28];
   formatVolumeRow(volRow, sizeof(volRow));
+  char brightRow[28];
+  formatBrightnessRow(brightRow, sizeof(brightRow));
   char themeRow[28];
   formatThemeRow(themeRow, sizeof(themeRow));
   const char* rows[kSettingsRows] = {
-      "Back", volRow, soundRowLabel(), themeRow, "USB drive", "Help",
+      volRow, soundRowLabel(), brightRow, themeRow, "USB drive mode", "Help", "",
   };
-  drawMenuRows(rows, kSettingsRows, kSettingsRowH, kSettingsRowH - 8);
+  constexpr int16_t kCardH = kSettingsRowH - 8;
+  drawMenuRows(rows, kSettingsRows, kSettingsRowH, kCardH);
+  // The Back label sits at the right end of the last card.
+  auto& g = display.gfx();
+  int16_t bx, by; uint16_t bw, bh;
+  g.getTextBounds("Back", 0, 0, &bx, &by, &bw, &bh);
+  g.setCursor(LCD_WIDTH - 16 - bw, kMenuTop + (kSettingsRows - 1) * kSettingsRowH +
+                                       (kCardH - 8 * DISPLAY_TEXT_SIZE) / 2);
+  g.print("Back");
 }
 
 void openSettings() {
@@ -922,14 +965,15 @@ void drawHelp() {
 void handleSettingsTap(uint16_t x, uint16_t y) {
   switch (menuRowAt(y, kSettingsRows, kSettingsRowH)) {
     case 0:
-      drawPicker();
-      break;
-    case 1:
       if (!stepVolume(x >= LCD_WIDTH / 2)) menuStatus = kNoAudioStatus;
       drawSettings();
       break;
-    case 2:
+    case 1:
       if (!toggleMute()) menuStatus = kNoAudioStatus;
+      drawSettings();
+      break;
+    case 2:
+      if (!stepBrightness(x >= LCD_WIDTH / 2)) menuStatus = "Brightness fixed on LCD-2";
       drawSettings();
       break;
     case 3:
@@ -950,6 +994,9 @@ void handleSettingsTap(uint16_t x, uint16_t y) {
       break;
     case 5:
       drawHelp();
+      break;
+    case 6:
+      drawPicker();
       break;
   }
 }
@@ -1138,8 +1185,11 @@ void romLauncherSetup() {
     soundVol = prefs.getUChar("soundVol", 70);
     if (soundVol > 100) soundVol = 100;
     soundMuted = prefs.getBool("soundMute", false);
+    brightnessPct = prefs.getUChar("brightness", 90);
+    if (brightnessPct < 10 || brightnessPct > 100) brightnessPct = 90;
     prefs.end();
   }
+  applyBrightness();
 #if !defined(CUBE_BOY_LCD2)
   // Bring up the ES8311 path at gnuboy's exact rate. Failure is non-fatal.
   if (WaveshareAmoled::Sensors::Audio::begin(32768)) {
