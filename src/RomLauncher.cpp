@@ -42,7 +42,7 @@ constexpr int16_t kScreenW = 160;
 constexpr int16_t kScreenH = 144;
 constexpr int16_t kControlTop = 188;
 constexpr int16_t kMenuBtnX = 158, kMenuBtnY = 2, kMenuBtnW = 74, kMenuBtnH = 24;
-constexpr int16_t kSettingsRowH = 32;
+constexpr int16_t kSettingsRowH = 36;
 #else
 constexpr uint8_t kPickerRows = 6;
 constexpr int16_t kScreenX = 24;
@@ -51,7 +51,7 @@ constexpr int16_t kScreenW = 320;
 constexpr int16_t kScreenH = 288;
 constexpr int16_t kControlTop = 332;
 constexpr int16_t kMenuBtnX = 248, kMenuBtnY = 2, kMenuBtnW = 112, kMenuBtnH = 28;
-constexpr int16_t kSettingsRowH = 48;
+constexpr int16_t kSettingsRowH = 54;
 #endif
 
 DisplayPort display;
@@ -774,9 +774,9 @@ void formatThemeRow(char* buf, size_t len) {
 
 constexpr int16_t kMenuTop = 58;
 #if defined(CUBE_BOY_LCD2)
-constexpr int16_t kMenuRowH = 30;
+constexpr int16_t kMenuRowH = 36;
 #else
-constexpr int16_t kMenuRowH = 42;
+constexpr int16_t kMenuRowH = 52;
 #endif
 constexpr uint8_t kMenuRows = 7;
 
