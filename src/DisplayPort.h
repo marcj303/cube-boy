@@ -64,12 +64,12 @@ public:
   void header(const char* title, const char* right = nullptr);
   void footer(const char* left, const char* right = nullptr);
   void message(const char* title, const char* body, uint16_t color = COLOR_TEXT);
-  // Stores a battery reading for the header pill. pct is 0..100, or -1 when
-  // unknown. A reading with no valid pct and no VBUS is a failed read and is
-  // ignored.
-  void setBattery(int pct, bool charging, bool vbus);
-  // Redraws the battery pill in the current header, if the header shows one.
-  void drawBattery();
+  // Stores a battery reading and redraws the pill when the reading changes.
+  // pct is 0..100, or -1 on VBUS power with an unknown percent.
+  void setBattery(int pct, bool charging);
+  // Shows the battery pill centered on the canvas width at row centerY.
+  // bg is the color behind the pill. header() calls it for the header.
+  void showBattery(int16_t centerY, uint16_t bg);
   void setBrightness(uint8_t brightness);
   // Fast RGB565 rectangle transfer. This bypasses Adafruit_GFX's per-pixel
   // fallback and writes one AMOLED address window per emulator frame.
@@ -82,6 +82,9 @@ public:
   void endBlit();
 
 private:
+  // Redraws the battery pill at its last position, if the screen shows one.
+  void drawBattery();
+
   Arduino_DataBus* _bus = nullptr;
 #if defined(CUBE_BOY_LCD2)
   Arduino_ST7789* _lcd = nullptr;
@@ -99,6 +102,7 @@ private:
   bool _batteryKnown = false;  // setBattery() has stored a reading
   int8_t _batteryPct = -1;
   bool _batteryCharging = false;
-  bool _batteryVbus = false;
-  bool _batteryShown = false;  // the last header() left room for the pill
+  bool _batteryShown = false;  // the current screen has room for the pill
+  int16_t _batteryY = 0;       // pill top row
+  uint16_t _batteryBg = 0;     // color behind the pill
 };

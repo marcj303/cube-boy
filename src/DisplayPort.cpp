@@ -9,7 +9,6 @@ constexpr int16_t kPillW = 56;
 constexpr int16_t kPillH = 22;
 constexpr uint8_t kPillTextSize = 2;
 constexpr int16_t kPillX = (LCD_WIDTH - kPillW) / 2;
-constexpr int16_t kPillY = (HEADER_HEIGHT - kPillH) / 2;
 // Minimum space between the pill and the header text.
 constexpr int16_t kPillGap = 8;
 #endif
@@ -330,25 +329,36 @@ void DisplayPort::header(const char* title, const char* right) {
     _gfx.print(right);
   }
 #if !defined(CUBE_BOY_LCD2)
-  _batteryShown = titleEnd + kPillGap <= kPillX && rightX >= kPillX + kPillW + kPillGap;
+  if (titleEnd + kPillGap <= kPillX && rightX >= kPillX + kPillW + kPillGap) {
+    showBattery(HEADER_HEIGHT / 2, HEADER_BG);
+  } else {
+    _batteryShown = false;
+  }
+#endif
+}
+
+void DisplayPort::showBattery(int16_t centerY, uint16_t bg) {
+#if !defined(CUBE_BOY_LCD2)
+  _batteryShown = true;
+  _batteryY = centerY - kPillH / 2;
+  _batteryBg = bg;
   drawBattery();
 #endif
 }
 
-void DisplayPort::setBattery(int pct, bool charging, bool vbus) {
-  const bool valid = pct >= 0 && pct <= 100;
-  // The board runs on VBUS or on the battery, so neither one means the I2C read failed.
-  if (!valid && !vbus) return;
+void DisplayPort::setBattery(int pct, bool charging) {
+  const int8_t shownPct = pct >= 0 && pct <= 100 ? pct : -1;
+  if (_batteryKnown && shownPct == _batteryPct && charging == _batteryCharging) return;
   _batteryKnown = true;
-  _batteryPct = valid ? pct : -1;
+  _batteryPct = shownPct;
   _batteryCharging = charging;
-  _batteryVbus = vbus;
+  drawBattery();
 }
 
 void DisplayPort::drawBattery() {
 #if !defined(CUBE_BOY_LCD2)
   if (!_ready || !_batteryShown) return;
-  _gfx.fillRect(kPillX, kPillY, kPillW, kPillH, HEADER_BG);
+  _gfx.fillRect(kPillX, _batteryY, kPillW, kPillH, _batteryBg);
   if (!_batteryKnown) return;
   uint16_t color = COLOR_GOOD;
   if (_batteryPct < 0) {
@@ -367,9 +377,9 @@ void DisplayPort::drawBattery() {
   // A hollow pill marks charging. Some themes use one color for accent and good.
   const bool hollow = _batteryCharging || _batteryPct < 0;
   if (hollow) {
-    _gfx.drawRoundRect(kPillX, kPillY, kPillW, kPillH, kPillH / 2, color);
+    _gfx.drawRoundRect(kPillX, _batteryY, kPillW, kPillH, kPillH / 2, color);
   } else {
-    _gfx.fillRoundRect(kPillX, kPillY, kPillW, kPillH, kPillH / 2, color);
+    _gfx.fillRoundRect(kPillX, _batteryY, kPillW, kPillH, kPillH / 2, color);
   }
   _gfx.setTextSize(kPillTextSize);
   int16_t textX = 0;
@@ -378,7 +388,7 @@ void DisplayPort::drawBattery() {
   uint16_t textH = 0;
   _gfx.getTextBounds(text, 0, 0, &textX, &textY, &textW, &textH);
   _gfx.setTextColor(hollow ? color : COLOR_BG);
-  _gfx.setCursor(kPillX + (kPillW - textW) / 2, kPillY + (kPillH - textH) / 2);
+  _gfx.setCursor(kPillX + (kPillW - textW) / 2, _batteryY + (kPillH - textH) / 2);
   _gfx.print(text);
 #endif
 }

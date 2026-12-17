@@ -493,10 +493,16 @@ void drawControls() {
   shownButtons = 0;
   for (const ControlBtn& b : kControls) drawControlButton(b, false);
   drawButton(kMenuBtnX, kMenuBtnY, kMenuBtnW, kMenuBtnH, "MENU");
+  display.showBattery(16, COLOR_BG);  // center row of the 32 px top strip
   if (fastForward) {
     g.setTextSize(1);
     g.setTextColor(COLOR_WARN, COLOR_BG);
+#if defined(CUBE_BOY_LCD2)
     g.setCursor(172, 12); g.print("FF");
+#else
+    // Centered between SEL and the battery pill.
+    g.setCursor(131, 12); g.print("FF");
+#endif
   }
 }
 
@@ -1417,7 +1423,7 @@ void romLauncherLoop() {
     if (noVbusReads >= 3) powerOffNow();
   }
 
-  // Logs the battery and refreshes the header pill. The first pass reads at once.
+  // Logs the battery and refreshes the battery pill. The first pass reads at once.
   constexpr uint32_t kBatteryPollMs = 10 * 1000;
   static uint32_t lastBatteryMs = 0;
   static bool batteryPolled = false;
@@ -1433,9 +1439,8 @@ void romLauncherLoop() {
       const bool vbus = Battery::isVbusPresent();
       Serial.printf("[bat] pct=%d mv=%u chg=%d vbus=%d\n", pct,
                     static_cast<unsigned>(Battery::voltageMv()), charging, vbus);
-      display.setBattery(pct, charging, vbus);
-      // In gameplay the header area holds the game controls.
-      if (!playing || menuOpen) display.drawBattery();
+      // The board runs on VBUS or on the battery. A reading with neither is a failed I2C read.
+      if ((pct >= 0 && pct <= 100) || vbus) display.setBattery(pct, charging);
     }
   }
 #endif
