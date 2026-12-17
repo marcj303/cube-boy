@@ -325,13 +325,16 @@ void DisplayPort::footer(const char* left, const char* right) {
   _gfx.drawFastHLine(0, top - 1, width(), FOOTER_RULE);
 #if defined(CUBE_BOY_LCD2)
   constexpr int16_t inset = 8;
-  _gfx.setTextSize(1);
+  constexpr uint8_t textSize = 1;
 #else
   constexpr int16_t inset = CHROME_INSET;
-  _gfx.setTextSize(DISPLAY_TEXT_SIZE);
+  constexpr uint8_t textSize = DISPLAY_TEXT_SIZE;
 #endif
+  // The built-in font is 8 px tall per text size step.
+  const int16_t textY = top + (FOOTER_HEIGHT - 8 * textSize) / 2;
+  _gfx.setTextSize(textSize);
   _gfx.setTextColor(COLOR_DIM, COLOR_PANEL);
-  _gfx.setCursor(inset, height() - 24);
+  _gfx.setCursor(inset, textY);
   _gfx.print(left);
   if (right && right[0]) {
     int16_t x1 = 0;
@@ -341,7 +344,7 @@ void DisplayPort::footer(const char* left, const char* right) {
     _gfx.getTextBounds(right, 0, 0, &x1, &y1, &tw, &th);
     _gfx.setCursor(max(static_cast<int>(inset),
                        static_cast<int>(width()) - static_cast<int>(tw) - inset),
-                   height() - 24);
+                   textY);
     _gfx.print(right);
   }
 }
