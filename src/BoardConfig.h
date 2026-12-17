@@ -89,7 +89,7 @@ constexpr int32_t AMOLED_QSPI_HZ = 80000000;
 constexpr uint16_t LCD_WIDTH = 368;
 constexpr uint16_t LCD_HEIGHT = 448;
 constexpr uint8_t LCD_ROTATION = 0;
-constexpr uint8_t DISPLAY_TEXT_SIZE = 3;
+constexpr uint8_t DISPLAY_TEXT_SIZE = 2;
 
 constexpr int PIN_LCD_SDIO0 = 4;
 constexpr int PIN_LCD_SDIO1 = 5;
