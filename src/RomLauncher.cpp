@@ -686,6 +686,64 @@ void saveThemePref() {
   prefs.end();
 }
 
+void nextTheme() {
+  theme::applyTheme((theme::currentTheme() + 1) % theme::kThemeCount);
+  saveThemePref();
+}
+
+constexpr const char* kNoAudioStatus = "Audio unavailable on LCD-2";
+
+// Returns false on a board without audio.
+bool stepVolume(bool up) {
+#if defined(CUBE_BOY_LCD2)
+  (void)up;
+  return false;
+#else
+  if (up) {
+    soundVol = soundVol > 90 ? 100 : soundVol + 10;
+  } else {
+    soundVol = soundVol < 10 ? 0 : soundVol - 10;
+  }
+  if (soundVol > 0) soundMuted = false;
+  saveSoundPrefs();
+  applyVolume();
+  WaveshareAmoled::Sensors::Audio::beep();
+  return true;
+#endif
+}
+
+// Returns false on a board without audio.
+bool toggleMute() {
+#if defined(CUBE_BOY_LCD2)
+  return false;
+#else
+  soundMuted = !soundMuted;
+  saveSoundPrefs();
+  applyVolume();
+  return true;
+#endif
+}
+
+void formatVolumeRow(char* buf, size_t len) {
+#if defined(CUBE_BOY_LCD2)
+  snprintf(buf, len, "Audio unavailable");
+#else
+  snprintf(buf, len, "-   Volume %u%%   +", soundVol);
+#endif
+}
+
+const char* soundRowLabel() {
+#if defined(CUBE_BOY_LCD2)
+  return "Audio: unavailable";
+#else
+  return soundMuted ? "Sound: muted" : "Sound: on";
+#endif
+}
+
+void formatThemeRow(char* buf, size_t len) {
+  snprintf(buf, len, "Theme: %s", theme::themeName(theme::currentTheme()));
+}
+
 constexpr int16_t kMenuTop = 58;
 #if defined(CUBE_BOY_LCD2)
 constexpr int16_t kMenuRowH = 30;
@@ -694,43 +752,44 @@ constexpr int16_t kMenuRowH = 42;
 #endif
 constexpr uint8_t kMenuRows = 8;
 
+void drawMenuRows(const char* const* rows, uint8_t count, int16_t rowH, int16_t cardH) {
+  auto& g = display.gfx();
+  for (uint8_t row = 0; row < count; ++row) {
+    const int16_t y = kMenuTop + row * rowH;
+    g.fillRoundRect(8, y, LCD_WIDTH - 16, cardH, 7, COLOR_PANEL);
+    g.setTextSize(DISPLAY_TEXT_SIZE);
+    g.setTextColor(COLOR_TEXT, COLOR_PANEL);
+    g.setCursor(16, y + (cardH - 8 * DISPLAY_TEXT_SIZE) / 2);
+    g.print(rows[row]);
+  }
+}
+
+// Returns the menu row under y, or -1.
+int menuRowAt(uint16_t y, uint8_t count, int16_t rowH) {
+  if (y < kMenuTop || y >= kMenuTop + count * rowH) return -1;
+  return (y - kMenuTop) / rowH;
+}
+
 void drawPauseMenu() {
   display.clear();
   // Status lives in the header's right slot; a bottom footer would collide
   // with eight rows.
   display.header("Paused", menuStatus ? menuStatus : "BOOT: resume");
-  auto& g = display.gfx();
   char volRow[28];
-#if defined(CUBE_BOY_LCD2)
-  snprintf(volRow, sizeof(volRow), "Audio unavailable");
-#else
-  snprintf(volRow, sizeof(volRow), "-   Volume %u%%   +", soundVol);
-#endif
+  formatVolumeRow(volRow, sizeof(volRow));
   char themeRow[28];
-  snprintf(themeRow, sizeof(themeRow), "Theme: %s",
-           theme::themeName(theme::currentTheme()));
+  formatThemeRow(themeRow, sizeof(themeRow));
   const char* rows[kMenuRows] = {
       "Resume",
       "Save state",
       "Load state",
       volRow,
-#if defined(CUBE_BOY_LCD2)
-      "Audio: unavailable",
-#else
-      soundMuted ? "Sound: muted" : "Sound: on",
-#endif
+      soundRowLabel(),
       fastForward ? "Fast forward: on" : "Fast forward: off",
       themeRow,
       "Exit to ROM list",
   };
-  for (uint8_t row = 0; row < kMenuRows; ++row) {
-    const int16_t y = kMenuTop + row * kMenuRowH;
-    g.fillRoundRect(8, y, LCD_WIDTH - 16, kMenuRowH - 3, 7, COLOR_PANEL);
-    g.setTextSize(DISPLAY_TEXT_SIZE);
-    g.setTextColor(COLOR_TEXT, COLOR_PANEL);
-    g.setCursor(16, y + 9);
-    g.print(rows[row]);
-  }
+  drawMenuRows(rows, kMenuRows, kMenuRowH, kMenuRowH - 3);
 }
 
 void openPauseMenu() {
@@ -757,8 +816,7 @@ void closeMenuResume() {
 }
 
 void handleMenuTap(uint16_t x, uint16_t y) {
-  if (y < kMenuTop || y >= kMenuTop + kMenuRows * kMenuRowH) return;
-  switch ((y - kMenuTop) / kMenuRowH) {
+  switch (menuRowAt(y, kMenuRows, kMenuRowH)) {
     case 0:
       closeMenuResume();
       break;
@@ -776,44 +834,19 @@ void handleMenuTap(uint16_t x, uint16_t y) {
       }
       break;
     case 3:
-#if defined(CUBE_BOY_LCD2)
-      menuStatus = "Audio unavailable on LCD-2";
+      if (!stepVolume(x >= LCD_WIDTH / 2)) menuStatus = kNoAudioStatus;
       drawPauseMenu();
       break;
-#else
-      if (x < LCD_WIDTH / 2) {
-        soundVol = soundVol < 10 ? 0 : soundVol - 10;
-      } else {
-        soundVol = soundVol > 90 ? 100 : soundVol + 10;
-      }
-      if (soundVol > 0) soundMuted = false;
-      saveSoundPrefs();
-      applyVolume();
-#if !defined(CUBE_BOY_LCD2)
-      WaveshareAmoled::Sensors::Audio::beep();
-#endif
-      drawPauseMenu();
-      break;
-#endif
     case 4:
-#if defined(CUBE_BOY_LCD2)
-      menuStatus = "Audio unavailable on LCD-2";
+      if (!toggleMute()) menuStatus = kNoAudioStatus;
       drawPauseMenu();
       break;
-#else
-      soundMuted = !soundMuted;
-      saveSoundPrefs();
-      applyVolume();
-      drawPauseMenu();
-      break;
-#endif
     case 5:
       setFastForward(!fastForward);
       drawPauseMenu();
       break;
     case 6:
-      theme::applyTheme((theme::currentTheme() + 1) % theme::kThemeCount);
-      saveThemePref();
+      nextTheme();
       drawPauseMenu();  // live preview; picker and game chrome follow on redraw
       break;
     case 7:
@@ -870,8 +903,7 @@ void handleSerialConsole() {
         Serial.printf("[dbg] fastForward=%d\n", fastForward);
       }
     } else if (c == 't') {
-      theme::applyTheme((theme::currentTheme() + 1) % theme::kThemeCount);
-      saveThemePref();
+      nextTheme();
       Serial.printf("[dbg] theme=%s\n", theme::themeName(theme::currentTheme()));
       if (menuOpen) {
         drawPauseMenu();
