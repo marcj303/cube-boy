@@ -81,8 +81,7 @@ const char* menuStatus = nullptr;
 enum class PickerScreen { kList, kSettings, kHelp };
 PickerScreen pickerScreen = PickerScreen::kList;
 bool fastForward = false;      // uncapped emulation, sparse draws, muted audio
-uint8_t soundVol = 70;         // persisted in NVS wamoledos/soundVol
-bool soundMuted = false;       // persisted in NVS wamoledos/soundMute
+uint8_t soundVol = 70;         // persisted in NVS wamoledos/soundVol, 0 = off
 uint8_t brightnessPct = 90;    // persisted in NVS wamoledos/brightness
 uint8_t screenOffChoice = 0;   // persisted in NVS wamoledos/screenOff
 bool screenDark = false;       // idle timeout set the brightness to 0
@@ -683,16 +682,8 @@ void applyVolume() {
   // The LCD-2 has no onboard codec or speaker.
   return;
 #else
-  WaveshareAmoled::Sensors::Audio::setVolume(soundMuted ? 0 : soundVol);
+  WaveshareAmoled::Sensors::Audio::setVolume(soundVol);
 #endif
-}
-
-void saveSoundPrefs() {
-  Preferences prefs;
-  prefs.begin("wamoledos", false);
-  prefs.putUChar("soundVol", soundVol);
-  prefs.putBool("soundMute", soundMuted);
-  prefs.end();
 }
 
 void savePrefU8(const char* key, uint8_t value) {
@@ -758,22 +749,9 @@ bool stepVolume(bool up) {
   } else {
     soundVol = soundVol < 10 ? 0 : soundVol - 10;
   }
-  if (soundVol > 0) soundMuted = false;
-  saveSoundPrefs();
+  savePrefU8("soundVol", soundVol);
   applyVolume();
   WaveshareAmoled::Sensors::Audio::beep();
-  return true;
-#endif
-}
-
-// Returns false on a board without audio.
-bool toggleMute() {
-#if defined(CUBE_BOY_LCD2)
-  return false;
-#else
-  soundMuted = !soundMuted;
-  saveSoundPrefs();
-  applyVolume();
   return true;
 #endif
 }
@@ -782,15 +760,11 @@ void formatVolumeRow(char* buf, size_t len) {
 #if defined(CUBE_BOY_LCD2)
   snprintf(buf, len, "Audio unavailable");
 #else
-  snprintf(buf, len, "-   Volume %u%%   +", soundVol);
-#endif
-}
-
-const char* soundRowLabel() {
-#if defined(CUBE_BOY_LCD2)
-  return "Audio: unavailable";
-#else
-  return soundMuted ? "Sound: muted" : "Sound: on";
+  if (soundVol == 0) {
+    snprintf(buf, len, "-   Volume off   +");
+  } else {
+    snprintf(buf, len, "-   Volume %u%%   +", soundVol);
+  }
 #endif
 }
 
@@ -804,7 +778,7 @@ constexpr int16_t kMenuRowH = 30;
 #else
 constexpr int16_t kMenuRowH = 42;
 #endif
-constexpr uint8_t kMenuRows = 8;
+constexpr uint8_t kMenuRows = 7;
 
 void drawMenuRows(const char* const* rows, uint8_t count, int16_t rowH, int16_t cardH) {
   auto& g = display.gfx();
@@ -827,7 +801,7 @@ int menuRowAt(uint16_t y, uint8_t count, int16_t rowH) {
 void drawPauseMenu() {
   display.clear();
   // Status lives in the header's right slot; a bottom footer would collide
-  // with eight rows.
+  // with the rows.
   display.header("Paused", menuStatus ? menuStatus : "BOOT: resume");
   char volRow[28];
   formatVolumeRow(volRow, sizeof(volRow));
@@ -838,7 +812,6 @@ void drawPauseMenu() {
       "Save state",
       "Load state",
       volRow,
-      soundRowLabel(),
       fastForward ? "Fast forward: on" : "Fast forward: off",
       themeRow,
       "Exit to ROM list",
@@ -892,18 +865,14 @@ void handleMenuTap(uint16_t x, uint16_t y) {
       drawPauseMenu();
       break;
     case 4:
-      if (!toggleMute()) menuStatus = kNoAudioStatus;
-      drawPauseMenu();
-      break;
-    case 5:
       setFastForward(!fastForward);
       drawPauseMenu();
       break;
-    case 6:
+    case 5:
       nextTheme();
       drawPauseMenu();  // live preview; picker and game chrome follow on redraw
       break;
-    case 7:
+    case 6:
       exitToPicker();
       break;
   }
@@ -911,7 +880,7 @@ void handleMenuTap(uint16_t x, uint16_t y) {
 
 // ---- Picker settings (MENU pill in the ROM picker) -------------------------
 
-constexpr uint8_t kSettingsRows = 8;
+constexpr uint8_t kSettingsRows = 7;
 
 void drawSettings() {
   pickerScreen = PickerScreen::kSettings;
@@ -926,8 +895,8 @@ void drawSettings() {
   char screenOffRow[28];
   formatScreenOffRow(screenOffRow, sizeof(screenOffRow));
   const char* rows[kSettingsRows] = {
-      volRow,       soundRowLabel(),  brightRow, themeRow,
-      screenOffRow, "USB drive mode", "Help",    "",
+      volRow,           brightRow, themeRow, screenOffRow,
+      "USB drive mode", "Help",    "",
   };
   constexpr int16_t kCardH = kSettingsRowH - 8;
   drawMenuRows(rows, kSettingsRows, kSettingsRowH, kCardH);
@@ -992,22 +961,18 @@ void handleSettingsTap(uint16_t x, uint16_t y) {
       drawSettings();
       break;
     case 1:
-      if (!toggleMute()) menuStatus = kNoAudioStatus;
-      drawSettings();
-      break;
-    case 2:
       if (!stepBrightness(x >= LCD_WIDTH / 2)) menuStatus = "Brightness fixed on LCD-2";
       drawSettings();
       break;
-    case 3:
+    case 2:
       nextTheme();
       drawSettings();
       break;
-    case 4:
+    case 3:
       nextScreenOff();
       drawSettings();
       break;
-    case 5:
+    case 4:
 #if CUBE_USB_DRIVE
       if (sdReady) {
         enterUsbDrive();
@@ -1019,10 +984,10 @@ void handleSettingsTap(uint16_t x, uint16_t y) {
 #endif
       drawSettings();
       break;
-    case 6:
+    case 5:
       drawHelp();
       break;
-    case 7:
+    case 6:
       drawPicker();
       break;
   }
@@ -1253,10 +1218,18 @@ void romLauncherSetup() {
 #endif
   {
     Preferences prefs;
-    prefs.begin("wamoledos", true);
+    prefs.begin("wamoledos", false);
     soundVol = prefs.getUChar("soundVol", 70);
     if (soundVol > 100) soundVol = 100;
-    soundMuted = prefs.getBool("soundMute", false);
+    // A soundMute key set to true becomes volume 0.
+    // The soundMute key is then deleted.
+    if (prefs.isKey("soundMute")) {
+      if (prefs.getBool("soundMute", false)) {
+        soundVol = 0;
+        prefs.putUChar("soundVol", 0);
+      }
+      prefs.remove("soundMute");
+    }
     brightnessPct = prefs.getUChar("brightness", 90);
     if (brightnessPct < 10 || brightnessPct > 100) brightnessPct = 90;
     screenOffChoice = prefs.getUChar("screenOff", 0);
@@ -1268,7 +1241,7 @@ void romLauncherSetup() {
   // Bring up the ES8311 path at gnuboy's exact rate. Failure is non-fatal.
   if (WaveshareAmoled::Sensors::Audio::begin(32768)) {
     applyVolume();
-    if (!soundMuted) WaveshareAmoled::Sensors::Audio::beep();
+    if (soundVol > 0) WaveshareAmoled::Sensors::Audio::beep();
   } else {
     Serial.println("[audio] ES8311 init failed; running silent");
   }

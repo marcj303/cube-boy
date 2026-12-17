@@ -67,9 +67,9 @@ The screen uses an integer 2x render of the native 160x144 Game Boy image
   The footer shows the page and the game count. The MENU pill in the header
   opens Settings. BOOT press rescans the card and returns to the list from
   Settings or Help. BOOT held 3 s enters USB drive mode on the AMOLED boards.
-- **Settings:** Volume −/+, Sound mute, Brightness −/+, Theme, Screen off,
-  USB drive mode, Help, and Back. Tap the left half of a −/+ row to lower
-  the value and the right half to raise it. Brightness steps from 10 % to
+- **Settings:** Volume −/+, Brightness −/+, Theme, Screen off, USB drive
+  mode, Help, and Back. Tap the left half of a −/+ row to lower the value
+  and the right half to raise it. Volume 0 % is sound off. Brightness steps from 10 % to
   100 % and persists in NVS (`wamoledos/brightness`). The LCD-2 backlight is
   on or off only, so its brightness is fixed. Help lists the picker and
   in-game controls.
@@ -94,7 +94,7 @@ The screen uses an integer 2x render of the native 160x144 Game Boy image
   into a chord. A lone button still releases instantly; opposing directions
   are mutually excluded (newest wins).
 - **BOOT short press:** pause menu — Resume, Save state, Load state,
-  Volume −/+ (persisted), Sound mute (persisted), Fast forward (~2.5x, video
+  Volume −/+ (persisted, 0 % is sound off), Fast forward (~2.5x, video
   draws every 6th frame, audio muted while active), Theme (ten palettes
   ported from little-cube-os, persisted, applied across picker/menu/game
   chrome), Exit to ROM list.
@@ -123,8 +123,9 @@ integer cycles-per-sample divider (2^21/64) is exact — through a same-task
 FIFO ring drained non-blocking into the ES8311/I2S DMA (~44 ms, auto-clear
 silence on starvation). Underrun/overrun/push counters appear in the once-per-
 second `[perf]` serial line. Audio failure is soft: if the codec is missing
-the game runs silent and serial notes it. Volume/mute persist in NVS
-(`wamoledos/soundVol`, `soundMute`).
+the game runs silent and serial notes it. Volume persists in NVS
+(`wamoledos/soundVol`), and 0 % is sound off. At boot, a `soundMute` key
+set to true sets the volume to 0 %, and the key is deleted.
 
 ### Performance (device-measured, Pokémon Blue)
 

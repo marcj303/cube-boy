@@ -21,8 +21,8 @@ D-pad, runs off the touchscreen, at a locked 59.7 fps.
 - **Touch controller** — a big 3x2 button grid (B / Up / A, Left / Down /
   Right) plus SEL and MENU pills, with two-finger chording so you can hold a
   face button while steering.
-- **Pause menu** — resume, save state, load state, volume, mute, fast
-  forward, and a theme picker, all without leaving the game.
+- **Pause menu** — resume, save state, load state, volume, fast forward,
+  and a theme picker, all without leaving the game.
 - **10 color themes** — dark and light palettes, switchable live, applied
   across the picker, menu, and in-game chrome.
 - **Fast forward** — roughly 2.5x speed for grinding through slow menus.
