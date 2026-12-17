@@ -50,6 +50,21 @@ void initBattery() {
                 static_cast<unsigned>(g_pmu.getChipID()),
                 static_cast<unsigned>(4 + 2 * oldOffCode),
                 offTimeSet ? "4s" : "FAILED");
+  // The PMU cuts power at this battery voltage if the firmware has not shut down.
+  g_pmu.setSysPowerDownVoltage(3100);
+  // Bit 3 of register 0x18 enables the fuel gauge. XPowersLib 0.3.3 has no enableGauge().
+  // Battery::percent() reads the gauge.
+  const int gaugeCtrl = g_pmu.readRegister(XPOWERS_AXP2101_CHARGE_GAUGE_WDT_CTRL);
+  if (gaugeCtrl >= 0 && !(gaugeCtrl & 0x08)) {
+    g_pmu.writeRegister(XPOWERS_AXP2101_CHARGE_GAUGE_WDT_CTRL, gaugeCtrl | 0x08);
+  }
+#if defined(CUBE_BOY_AMOLED206)
+  // Charger policy of the Waveshare factory firmware, at half its current.
+  g_pmu.setPrechargeCurr(XPOWERS_AXP2101_PRECHARGE_50MA);
+  g_pmu.setChargerConstantCurr(XPOWERS_AXP2101_CHG_CUR_200MA);  // 0.5C for the 400 mAh cell
+  g_pmu.setChargerTerminationCurr(XPOWERS_AXP2101_CHG_ITERM_25MA);
+  g_pmu.setChargeTargetVoltage(XPOWERS_AXP2101_CHG_VOL_4V2);
+#endif
 }
 
 void initRtc() {
