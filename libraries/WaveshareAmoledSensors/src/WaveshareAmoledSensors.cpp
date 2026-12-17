@@ -331,6 +331,12 @@ bool isCharging() { return g_batteryReady && g_pmu.isCharging(); }
 bool isVbusPresent() { return g_batteryReady && g_pmu.isVbusIn(); }
 bool isPresent() { return g_batteryReady && g_pmu.isBatteryConnect(); }
 
+bool powerOff() {
+  if (!g_batteryReady) return false;
+  g_pmu.shutdown();
+  return true;
+}
+
 }  // namespace Battery
 
 // -------------------------------------------------------------------- RTC ---
