@@ -695,16 +695,16 @@ void saveSoundPrefs() {
   prefs.end();
 }
 
-void saveThemePref() {
+void savePrefU8(const char* key, uint8_t value) {
   Preferences prefs;
   prefs.begin("wamoledos", false);
-  prefs.putUChar("theme", theme::currentTheme());
+  prefs.putUChar(key, value);
   prefs.end();
 }
 
 void nextTheme() {
   theme::applyTheme((theme::currentTheme() + 1) % theme::kThemeCount);
-  saveThemePref();
+  savePrefU8("theme", theme::currentTheme());
 }
 
 void applyBrightness() {
@@ -722,10 +722,7 @@ bool stepBrightness(bool up) {
   } else {
     brightnessPct = brightnessPct < 20 ? 10 : brightnessPct - 10;
   }
-  Preferences prefs;
-  prefs.begin("wamoledos", false);
-  prefs.putUChar("brightness", brightnessPct);
-  prefs.end();
+  savePrefU8("brightness", brightnessPct);
   applyBrightness();
   return true;
 #endif
@@ -733,10 +730,7 @@ bool stepBrightness(bool up) {
 
 void nextScreenOff() {
   screenOffChoice = (screenOffChoice + 1) % kScreenOffChoiceCount;
-  Preferences prefs;
-  prefs.begin("wamoledos", false);
-  prefs.putUChar("screenOff", screenOffChoice);
-  prefs.end();
+  savePrefU8("screenOff", screenOffChoice);
 }
 
 void formatScreenOffRow(char* buf, size_t len) {
