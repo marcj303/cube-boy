@@ -478,15 +478,13 @@ bool begin(uint32_t sampleRate) {
   // games inherit volume/mute without each sketch needing settings plumbing.
   Preferences prefs;
   uint8_t volume = 70;
-  bool muted = false;
   if (prefs.begin("wamoledos", true)) {
     volume = prefs.getUChar("soundVol", 70);
-    muted = prefs.getBool("soundMute", false);
     prefs.end();
   }
   if (volume > 100) volume = 100;
   Es8311::setVolume(volume);
-  Es8311::mute(muted || volume == 0);
+  Es8311::mute(volume == 0);
   pinMode(kPinPaEnable, OUTPUT);
   digitalWrite(kPinPaEnable, HIGH);
 
