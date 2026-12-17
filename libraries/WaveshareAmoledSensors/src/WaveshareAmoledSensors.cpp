@@ -43,8 +43,13 @@ void initBattery() {
   g_pmu.enableBattVoltageMeasure();
   g_pmu.enableVbusVoltageMeasure();
   g_pmu.enableSystemVoltageMeasure();
-  Serial.printf("[sensors] AXP2101 ok id=0x%X\n",
-                static_cast<unsigned>(g_pmu.getChipID()));
+  // Holding PWR for this time turns the PMU off. Code n means 4 + 2n seconds.
+  const uint8_t oldOffCode = g_pmu.getPowerKeyPressOffTime();
+  const bool offTimeSet = g_pmu.setPowerKeyPressOffTime(XPOWERS_POWEROFF_4S);
+  Serial.printf("[sensors] AXP2101 ok id=0x%X pwr-hold-off=%us->%s\n",
+                static_cast<unsigned>(g_pmu.getChipID()),
+                static_cast<unsigned>(4 + 2 * oldOffCode),
+                offTimeSet ? "4s" : "FAILED");
 }
 
 void initRtc() {

@@ -82,6 +82,8 @@ The screen uses an integer 2x render of the native 160x144 Game Boy image
   BOOT press on battery, the picker, Settings, Help, and the pause menu
   flush the battery save and turn the board off through the AXP2101. USB
   power keeps the board on. Press PWR to turn the board back on.
+  Holding PWR for 4 s turns the board off without writing the battery
+  save.
 - **In game:** a full-width 3x2 grid of large touch buttons (B / Up / A over
   Left / Down / Right), SEL and MENU pills in the top strip, and tapping the
   game image sends START. Pressed buttons flash a high-contrast style.
