@@ -1416,6 +1416,28 @@ void romLauncherLoop() {
     noVbusReads = WaveshareAmoled::Sensors::Battery::isVbusPresent() ? 0 : noVbusReads + 1;
     if (noVbusReads >= 3) powerOffNow();
   }
+
+  // Logs the battery and refreshes the header pill. The first pass reads at once.
+  constexpr uint32_t kBatteryPollMs = 10 * 1000;
+  static uint32_t lastBatteryMs = 0;
+  static bool batteryPolled = false;
+  if (!batteryPolled || idleNowMs - lastBatteryMs >= kBatteryPollMs) {
+    batteryPolled = true;
+    lastBatteryMs = idleNowMs;
+    namespace Battery = WaveshareAmoled::Sensors::Battery;
+    if (!Battery::available()) {
+      Serial.println("[bat] unavailable");
+    } else {
+      const int pct = Battery::percent();
+      const bool charging = Battery::isCharging();
+      const bool vbus = Battery::isVbusPresent();
+      Serial.printf("[bat] pct=%d mv=%u chg=%d vbus=%d\n", pct,
+                    static_cast<unsigned>(Battery::voltageMv()), charging, vbus);
+      display.setBattery(pct, charging, vbus);
+      // In gameplay the header area holds the game controls.
+      if (!playing || menuOpen) display.drawBattery();
+    }
+  }
 #endif
 
   if (!playing) {
