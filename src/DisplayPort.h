@@ -64,6 +64,12 @@ public:
   void header(const char* title, const char* right = nullptr);
   void footer(const char* left, const char* right = nullptr);
   void message(const char* title, const char* body, uint16_t color = COLOR_TEXT);
+  // Stores a battery reading for the header pill. pct is 0..100, or -1 when
+  // unknown. A reading with no valid pct and no VBUS is a failed read and is
+  // ignored.
+  void setBattery(int pct, bool charging, bool vbus);
+  // Redraws the battery pill in the current header, if the header shows one.
+  void drawBattery();
   void setBrightness(uint8_t brightness);
   // Fast RGB565 rectangle transfer. This bypasses Adafruit_GFX's per-pixel
   // fallback and writes one AMOLED address window per emulator frame.
@@ -90,4 +96,9 @@ private:
   Adafruit_XCA9554 _expander;
 #endif
   bool _ready = false;
+  bool _batteryKnown = false;  // setBattery() has stored a reading
+  int8_t _batteryPct = -1;
+  bool _batteryCharging = false;
+  bool _batteryVbus = false;
+  bool _batteryShown = false;  // the last header() left room for the pill
 };

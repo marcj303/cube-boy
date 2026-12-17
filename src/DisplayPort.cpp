@@ -3,6 +3,16 @@
 namespace {
 constexpr int16_t CHROME_INSET = 24;
 constexpr int16_t FOOTER_HEIGHT = 38;
+#if !defined(CUBE_BOY_LCD2)
+// Battery pill, centered in the header. "100%" at text size 2 is 48 px wide.
+constexpr int16_t kPillW = 56;
+constexpr int16_t kPillH = 22;
+constexpr uint8_t kPillTextSize = 2;
+constexpr int16_t kPillX = (LCD_WIDTH - kPillW) / 2;
+constexpr int16_t kPillY = (HEADER_HEIGHT - kPillH) / 2;
+// Minimum space between the pill and the header text.
+constexpr int16_t kPillGap = 8;
+#endif
 // Chrome fills follow the active theme (see UiTheme.h).
 #define HEADER_BG theme::kPanelAlt
 #define FOOTER_RULE theme::kPanelAlt
@@ -296,6 +306,10 @@ void DisplayPort::header(const char* title, const char* right) {
   _gfx.setTextColor(COLOR_TEXT, HEADER_BG);
   _gfx.setCursor(inset, 14);
   _gfx.print(title);
+#if !defined(CUBE_BOY_LCD2)
+  const int16_t titleEnd = _gfx.getCursorX();
+  int16_t rightX = width();
+#endif
   if (right && right[0]) {
     int16_t x1 = 0;
     int16_t y1 = 0;
@@ -309,12 +323,64 @@ void DisplayPort::header(const char* title, const char* right) {
                        static_cast<int>(width()) - static_cast<int>(tw) - inset),
                    31);
 #else
-    _gfx.setCursor(max(static_cast<int>(inset),
-                       static_cast<int>(width()) - static_cast<int>(tw) - inset),
-                   14);
+    rightX = max(static_cast<int>(inset),
+                 static_cast<int>(width()) - static_cast<int>(tw) - inset);
+    _gfx.setCursor(rightX, 14);
 #endif
     _gfx.print(right);
   }
+#if !defined(CUBE_BOY_LCD2)
+  _batteryShown = titleEnd + kPillGap <= kPillX && rightX >= kPillX + kPillW + kPillGap;
+  drawBattery();
+#endif
+}
+
+void DisplayPort::setBattery(int pct, bool charging, bool vbus) {
+  const bool valid = pct >= 0 && pct <= 100;
+  // The board runs on VBUS or on the battery, so neither one means the I2C read failed.
+  if (!valid && !vbus) return;
+  _batteryKnown = true;
+  _batteryPct = valid ? pct : -1;
+  _batteryCharging = charging;
+  _batteryVbus = vbus;
+}
+
+void DisplayPort::drawBattery() {
+#if !defined(CUBE_BOY_LCD2)
+  if (!_ready || !_batteryShown) return;
+  _gfx.fillRect(kPillX, kPillY, kPillW, kPillH, HEADER_BG);
+  if (!_batteryKnown) return;
+  uint16_t color = COLOR_GOOD;
+  if (_batteryPct < 0) {
+    color = COLOR_ACCENT;
+  } else if (_batteryPct <= 20) {
+    color = COLOR_BAD;
+  } else if (_batteryPct <= 45) {
+    color = COLOR_WARN;
+  }
+  char text[6];
+  if (_batteryPct < 0) {
+    snprintf(text, sizeof(text), "USB");
+  } else {
+    snprintf(text, sizeof(text), "%d%%", _batteryPct);
+  }
+  // A hollow pill marks charging. Some themes use one color for accent and good.
+  const bool hollow = _batteryCharging || _batteryPct < 0;
+  if (hollow) {
+    _gfx.drawRoundRect(kPillX, kPillY, kPillW, kPillH, kPillH / 2, color);
+  } else {
+    _gfx.fillRoundRect(kPillX, kPillY, kPillW, kPillH, kPillH / 2, color);
+  }
+  _gfx.setTextSize(kPillTextSize);
+  int16_t textX = 0;
+  int16_t textY = 0;
+  uint16_t textW = 0;
+  uint16_t textH = 0;
+  _gfx.getTextBounds(text, 0, 0, &textX, &textY, &textW, &textH);
+  _gfx.setTextColor(hollow ? color : COLOR_BG);
+  _gfx.setCursor(kPillX + (kPillW - textW) / 2, kPillY + (kPillH - textH) / 2);
+  _gfx.print(text);
+#endif
 }
 
 void DisplayPort::footer(const char* left, const char* right) {
