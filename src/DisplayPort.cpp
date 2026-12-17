@@ -2,7 +2,6 @@
 
 namespace {
 constexpr int16_t CHROME_INSET = 24;
-constexpr int16_t HEADER_HEIGHT = 44;
 constexpr int16_t FOOTER_HEIGHT = 38;
 // Chrome fills follow the active theme (see UiTheme.h).
 #define HEADER_BG theme::kPanelAlt

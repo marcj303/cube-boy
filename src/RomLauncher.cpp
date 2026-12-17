@@ -41,6 +41,8 @@ constexpr int16_t kScreenY = 36;
 constexpr int16_t kScreenW = 160;
 constexpr int16_t kScreenH = 144;
 constexpr int16_t kControlTop = 188;
+constexpr int16_t kMenuBtnX = 158, kMenuBtnY = 2, kMenuBtnW = 74, kMenuBtnH = 24;
+constexpr int16_t kSettingsRowH = 34;
 #else
 constexpr uint8_t kPickerRows = 6;
 constexpr int16_t kScreenX = 24;
@@ -48,6 +50,8 @@ constexpr int16_t kScreenY = 32;
 constexpr int16_t kScreenW = 320;
 constexpr int16_t kScreenH = 288;
 constexpr int16_t kControlTop = 332;
+constexpr int16_t kMenuBtnX = 248, kMenuBtnY = 2, kMenuBtnW = 112, kMenuBtnH = 28;
+constexpr int16_t kSettingsRowH = 52;
 #endif
 
 DisplayPort display;
@@ -73,6 +77,9 @@ bool touchDown = false;
 uint32_t nextFrameUs = 0;
 String statePath;              // save-state slot for the running ROM
 const char* menuStatus = nullptr;
+// The picker screen on display while no game runs.
+enum class PickerScreen { kList, kSettings, kHelp };
+PickerScreen pickerScreen = PickerScreen::kList;
 bool fastForward = false;      // uncapped emulation, sparse draws, muted audio
 uint8_t soundVol = 70;         // persisted in NVS wamoledos/soundVol
 bool soundMuted = false;       // persisted in NVS wamoledos/soundMute
@@ -249,14 +256,10 @@ void scanRoms() {
 }
 
 void drawPicker() {
+  pickerScreen = PickerScreen::kList;
   display.clear();
-  char right[16];
-  if (sdReady && romCount > 0) {
-    snprintf(right, sizeof(right), "%u games", static_cast<unsigned>(romCount));
-  } else {
-    snprintf(right, sizeof(right), "%s", sdReady ? "GB / GBC" : "No SD");
-  }
-  display.header("Cube Boy", right);
+  display.header("Cube Boy");
+  drawButton(kMenuBtnX, (HEADER_HEIGHT - kMenuBtnH) / 2, kMenuBtnW, kMenuBtnH, "MENU");
   auto& g = display.gfx();
   if (!sdReady) {
 #if defined(CUBE_BOY_LCD2)
@@ -270,7 +273,7 @@ void drawPicker() {
     g.setCursor(24, 124); g.print("with ROMs in /roms");
     drawButton(76, 202, 216, 54, "RETRY SD", COLOR_ACCENT);
 #endif
-    display.footer("ROMs are not included", "BOOT: refresh");
+    display.footer("ROMs are not included");
     return;
   }
   if (romCount == 0) {
@@ -285,7 +288,7 @@ void drawPicker() {
     g.setCursor(34, 124); g.print("Copy legal dumps to /roms");
     drawButton(76, 202, 216, 54, "RESCAN", COLOR_ACCENT);
 #endif
-    display.footer("No ROMs are shipped", "BOOT: refresh");
+    display.footer("No ROMs are shipped");
     return;
   }
   const int16_t top = 58;
@@ -330,6 +333,9 @@ void drawPicker() {
     g.setCursor(gbc ? pillX + 8 : pillX + 11, y + 13);
     g.print(gbc ? "GBC" : "GB");
   }
+  char games[16];
+  snprintf(games, sizeof(games), "%u %s", static_cast<unsigned>(romCount),
+           romCount == 1 ? "game" : "games");
   // Thin page scrollbar along the right edge.
   if (pages > 1) {
     const int16_t trackTop = top;
@@ -348,9 +354,9 @@ void drawPicker() {
 #endif
     char pageInfo[24];
     snprintf(pageInfo, sizeof(pageInfo), "Page %u/%u", pickerPage + 1, pages);
-    display.footer(pageInfo, "BOOT: refresh");
+    display.footer(pageInfo, games);
   } else {
-    display.footer("Tap a ROM to play", "BOOT: refresh");
+    display.footer("Tap a ROM to play", games);
   }
 }
 
@@ -434,11 +440,6 @@ constexpr ControlBtn kControls[] = {
     {GameBoyHost::kRight, 248, 392, 112, 54, ">", BtnRole::kNeutral},
 #endif
 };
-#if defined(CUBE_BOY_LCD2)
-constexpr int16_t kMenuBtnX = 158, kMenuBtnY = 2, kMenuBtnW = 74, kMenuBtnH = 24;
-#else
-constexpr int16_t kMenuBtnX = 248, kMenuBtnY = 2, kMenuBtnW = 112, kMenuBtnH = 28;
-#endif
 uint8_t shownButtons = 0;  // mask currently drawn pressed
 
 void drawControlButton(const ControlBtn& b, bool pressed) {
@@ -855,6 +856,104 @@ void handleMenuTap(uint16_t x, uint16_t y) {
   }
 }
 
+// ---- Picker settings (MENU pill in the ROM picker) -------------------------
+
+constexpr uint8_t kSettingsRows = 6;
+
+void drawSettings() {
+  pickerScreen = PickerScreen::kSettings;
+  display.clear();
+  display.header("Settings", menuStatus ? menuStatus : "BOOT: back");
+  char volRow[28];
+  formatVolumeRow(volRow, sizeof(volRow));
+  char themeRow[28];
+  formatThemeRow(themeRow, sizeof(themeRow));
+  const char* rows[kSettingsRows] = {
+      "Back", volRow, soundRowLabel(), themeRow, "USB drive", "Help",
+  };
+  drawMenuRows(rows, kSettingsRows, kSettingsRowH, kSettingsRowH - 8);
+}
+
+void openSettings() {
+  menuStatus = nullptr;
+  drawSettings();
+}
+
+void drawHelp() {
+  pickerScreen = PickerScreen::kHelp;
+  struct HelpLine {
+    bool heading;
+    const char* text;
+  };
+  static const HelpLine kLines[] = {
+      {true, "Picker"},
+      {false, "Tap a ROM to select it"},
+      {false, "Tap it again to play"},
+      {false, "BOOT: rescan the card"},
+#if CUBE_USB_DRIVE
+      {false, "Hold BOOT 3 s: USB drive"},
+#endif
+      {true, "In game"},
+      {false, "MENU or BOOT: pause"},
+      {false, "Hold BOOT 3 s: quit"},
+      {false, "Tap the game: START"},
+  };
+#if defined(CUBE_BOY_LCD2)
+  constexpr int16_t kLineH = 22, kHeadingX = 8, kItemX = 16;
+#else
+  constexpr int16_t kLineH = 36, kHeadingX = 24, kItemX = 40;
+#endif
+  constexpr int16_t kTop = HEADER_HEIGHT + 20;
+  display.clear();
+  display.header("Help");
+  auto& g = display.gfx();
+  g.setTextSize(DISPLAY_TEXT_SIZE);
+  int16_t y = kTop;
+  for (const HelpLine& line : kLines) {
+    if (line.heading && y > kTop) y += kLineH / 2;  // Gap between the sections.
+    g.setTextColor(line.heading ? COLOR_ACCENT : COLOR_TEXT, COLOR_BG);
+    g.setCursor(line.heading ? kHeadingX : kItemX, y);
+    g.print(line.text);
+    y += kLineH;
+  }
+  display.footer("Tap to go back");
+}
+
+void handleSettingsTap(uint16_t x, uint16_t y) {
+  switch (menuRowAt(y, kSettingsRows, kSettingsRowH)) {
+    case 0:
+      drawPicker();
+      break;
+    case 1:
+      if (!stepVolume(x >= LCD_WIDTH / 2)) menuStatus = kNoAudioStatus;
+      drawSettings();
+      break;
+    case 2:
+      if (!toggleMute()) menuStatus = kNoAudioStatus;
+      drawSettings();
+      break;
+    case 3:
+      nextTheme();
+      drawSettings();
+      break;
+    case 4:
+#if CUBE_USB_DRIVE
+      if (sdReady) {
+        enterUsbDrive();
+        break;
+      }
+      menuStatus = "Insert an SD card";
+#else
+      menuStatus = "No USB drive on LCD-2";
+#endif
+      drawSettings();
+      break;
+    case 5:
+      drawHelp();
+      break;
+  }
+}
+
 // Serial debug console for bench verification: launch ROMs and pulse Game Boy
 // buttons without touching the screen. Digits start a ROM by index, 'q' quits
 // to the picker, 'i' lists state, 'm' toggles the pause menu, 'S'/'L' save and
@@ -911,6 +1010,10 @@ void handleSerialConsole() {
         display.clear();
         drawControls();
         blitFrame();
+      } else if (pickerScreen == PickerScreen::kSettings) {
+        drawSettings();
+      } else if (pickerScreen == PickerScreen::kHelp) {
+        drawHelp();
       } else {
         drawPicker();
       }
@@ -952,10 +1055,22 @@ void handleSerialConsole() {
 }
 
 void handlePickerTap(uint16_t x, uint16_t y) {
+  if (pickerScreen == PickerScreen::kSettings) {
+    handleSettingsTap(x, y);
+    return;
+  }
+  if (pickerScreen == PickerScreen::kHelp) {
+    openSettings();
+    return;
+  }
+  const int16_t top = 58;
+  if (y < top && x >= kMenuBtnX) {
+    openSettings();
+    return;
+  }
   if (!sdReady || romCount == 0) {
     scanRoms(); drawPicker(); return;
   }
-  const int16_t top = 58;
 #if defined(CUBE_BOY_LCD2)
   const int16_t rowH = 38;
 #else

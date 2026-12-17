@@ -50,6 +50,9 @@ private:
   int16_t _dirtyY1 = -1;
 };
 
+// Height of the bar that DisplayPort::header() draws.
+constexpr int16_t HEADER_HEIGHT = 44;
+
 class DisplayPort {
 public:
   bool begin();
