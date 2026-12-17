@@ -14,6 +14,10 @@ class ArduinoGfxBridge : public Adafruit_GFX {
 public:
   ArduinoGfxBridge(uint16_t w, uint16_t h) : Adafruit_GFX(w, h) {}
   void attach(Arduino_GFX* driver) { _driver = driver; }
+  // Draws into the canvas framebuffer and sends each change to the panel in a
+  // window with an even start and an even size. The canvas covers the whole
+  // panel with rotation 0.
+  void attachCanvas(Arduino_Canvas* canvas, Arduino_TFT* panel);
   void drawPixel(int16_t x, int16_t y, uint16_t color) override;
   void startWrite() override;
   void writePixel(int16_t x, int16_t y, uint16_t color) override;
@@ -30,7 +34,20 @@ public:
   void drawFastHLine(int16_t x, int16_t y, int16_t w, uint16_t color) override;
 
 private:
+  void markDirty(int16_t x, int16_t y, int16_t w, int16_t h);
+  void flushIfIdle();
+
   Arduino_GFX* _driver = nullptr;
+  Arduino_TFT* _panel = nullptr;  // null when drawing straight to the panel
+  uint16_t* _framebuffer = nullptr;
+  int16_t _fbWidth = 0;
+  int16_t _fbHeight = 0;
+  uint8_t _writeDepth = 0;
+  // Inclusive panel coordinates. Empty when _dirtyX1 < _dirtyX0.
+  int16_t _dirtyX0 = 0;
+  int16_t _dirtyY0 = 0;
+  int16_t _dirtyX1 = -1;
+  int16_t _dirtyY1 = -1;
 };
 
 class DisplayPort {
@@ -61,6 +78,9 @@ private:
   Arduino_ST7789* _lcd = nullptr;
 #else
   Arduino_OLED* _amoled = nullptr;
+#endif
+#if defined(CUBE_BOY_AMOLED206)
+  Arduino_Canvas* _canvas = nullptr;
 #endif
   ArduinoGfxBridge _gfx{LCD_WIDTH, LCD_HEIGHT};
 #if !defined(CUBE_BOY_LCD2)

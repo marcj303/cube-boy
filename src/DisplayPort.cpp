@@ -48,42 +48,115 @@ bool hLineToPanel(int16_t& x, int16_t& y, int16_t& w) {
 }
 }
 
+void ArduinoGfxBridge::attachCanvas(Arduino_Canvas* canvas, Arduino_TFT* panel) {
+  _driver = canvas;
+  _panel = panel;
+  _framebuffer = canvas->getFramebuffer();
+  _fbWidth = canvas->width();
+  _fbHeight = canvas->height();
+}
+
+// Grows the dirty rectangle by a panel rectangle, clipped to the framebuffer.
+void ArduinoGfxBridge::markDirty(int16_t x, int16_t y, int16_t w, int16_t h) {
+  if (!_panel) return;
+  int16_t x1 = min<int16_t>(x + w - 1, _fbWidth - 1);
+  int16_t y1 = min<int16_t>(y + h - 1, _fbHeight - 1);
+  x = max<int16_t>(x, 0);
+  y = max<int16_t>(y, 0);
+  if (x1 < x || y1 < y) return;
+  if (_dirtyX1 < _dirtyX0) {
+    _dirtyX0 = x;
+    _dirtyY0 = y;
+    _dirtyX1 = x1;
+    _dirtyY1 = y1;
+    return;
+  }
+  _dirtyX0 = min(_dirtyX0, x);
+  _dirtyY0 = min(_dirtyY0, y);
+  _dirtyX1 = max(_dirtyX1, x1);
+  _dirtyY1 = max(_dirtyY1, y1);
+}
+
+// Sends the dirty rectangle once no write transaction is open.
+void ArduinoGfxBridge::flushIfIdle() {
+  if (!_panel || _writeDepth > 0 || _dirtyX1 < _dirtyX0) return;
+  // The CO5300 takes only windows with an even start and an even size.
+  const int16_t x0 = _dirtyX0 & ~1;
+  const int16_t y0 = _dirtyY0 & ~1;
+  const int16_t w = min<int16_t>(_dirtyX1 | 1, _fbWidth - 1) - x0 + 1;
+  const int16_t h = min<int16_t>(_dirtyY1 | 1, _fbHeight - 1) - y0 + 1;
+  _dirtyX1 = _dirtyX0 - 1;
+
+  uint16_t* row = _framebuffer + static_cast<size_t>(y0) * _fbWidth + x0;
+  _panel->startWrite();
+  _panel->setAddrWindow(x0, y0, w, h);
+  if (w == _fbWidth) {
+    _panel->writePixels(row, static_cast<uint32_t>(w) * h);
+  } else {
+    for (int16_t i = 0; i < h; ++i, row += _fbWidth) _panel->writePixels(row, w);
+  }
+  _panel->endWrite();
+}
+
 void ArduinoGfxBridge::drawPixel(int16_t x, int16_t y, uint16_t color) {
-  if (_driver && pointToPanel(x, y)) _driver->drawPixel(x, y, color);
+  if (_driver && pointToPanel(x, y)) {
+    _driver->drawPixel(x, y, color);
+    markDirty(x, y, 1, 1);
+    flushIfIdle();
+  }
 }
 
 void ArduinoGfxBridge::startWrite() {
+  ++_writeDepth;
   if (_driver) _driver->startWrite();
 }
 
 void ArduinoGfxBridge::writePixel(int16_t x, int16_t y, uint16_t color) {
-  if (_driver && pointToPanel(x, y)) _driver->writePixel(x, y, color);
+  if (_driver && pointToPanel(x, y)) {
+    _driver->writePixel(x, y, color);
+    markDirty(x, y, 1, 1);
+  }
 }
 
 void ArduinoGfxBridge::writeFillRect(int16_t x, int16_t y, int16_t w, int16_t h,
                                      uint16_t color) {
-  if (_driver && rectToPanel(x, y, w, h)) _driver->writeFillRect(x, y, w, h, color);
+  if (_driver && rectToPanel(x, y, w, h)) {
+    _driver->writeFillRect(x, y, w, h, color);
+    markDirty(x, y, w, h);
+  }
 }
 
 void ArduinoGfxBridge::writeFastVLine(int16_t x, int16_t y, int16_t h, uint16_t color) {
-  if (_driver && vLineToPanel(x, y, h)) _driver->writeFastVLine(x, y, h, color);
+  if (_driver && vLineToPanel(x, y, h)) {
+    _driver->writeFastVLine(x, y, h, color);
+    markDirty(x, y, 1, h);
+  }
 }
 
 void ArduinoGfxBridge::writeFastHLine(int16_t x, int16_t y, int16_t w, uint16_t color) {
-  if (_driver && hLineToPanel(x, y, w)) _driver->writeFastHLine(x, y, w, color);
+  if (_driver && hLineToPanel(x, y, w)) {
+    _driver->writeFastHLine(x, y, w, color);
+    markDirty(x, y, w, 1);
+  }
 }
 
 // Diagonal lines are not clipped to the canvas.
 void ArduinoGfxBridge::writeLine(int16_t x0, int16_t y0, int16_t x1, int16_t y1,
                                  uint16_t color) {
   if (_driver) {
-    _driver->writeLine(x0 + UI_ORIGIN_X, y0 + UI_ORIGIN_Y, x1 + UI_ORIGIN_X,
-                       y1 + UI_ORIGIN_Y, color);
+    x0 += UI_ORIGIN_X;
+    y0 += UI_ORIGIN_Y;
+    x1 += UI_ORIGIN_X;
+    y1 += UI_ORIGIN_Y;
+    _driver->writeLine(x0, y0, x1, y1, color);
+    markDirty(min(x0, x1), min(y0, y1), abs(x1 - x0) + 1, abs(y1 - y0) + 1);
   }
 }
 
 void ArduinoGfxBridge::endWrite() {
   if (_driver) _driver->endWrite();
+  if (_writeDepth > 0) --_writeDepth;
+  flushIfIdle();
 }
 
 void ArduinoGfxBridge::setRotation(uint8_t rotation) {
@@ -97,20 +170,36 @@ void ArduinoGfxBridge::invertDisplay(bool inverted) {
 
 // Fills the whole panel, so any border around the UI canvas takes the color.
 void ArduinoGfxBridge::fillScreen(uint16_t color) {
-  if (_driver) _driver->fillScreen(color);
+  if (_driver) {
+    _driver->fillScreen(color);
+    markDirty(0, 0, _fbWidth, _fbHeight);
+    flushIfIdle();
+  }
 }
 
 void ArduinoGfxBridge::fillRect(int16_t x, int16_t y, int16_t w, int16_t h,
                                 uint16_t color) {
-  if (_driver && rectToPanel(x, y, w, h)) _driver->fillRect(x, y, w, h, color);
+  if (_driver && rectToPanel(x, y, w, h)) {
+    _driver->fillRect(x, y, w, h, color);
+    markDirty(x, y, w, h);
+    flushIfIdle();
+  }
 }
 
 void ArduinoGfxBridge::drawFastVLine(int16_t x, int16_t y, int16_t h, uint16_t color) {
-  if (_driver && vLineToPanel(x, y, h)) _driver->drawFastVLine(x, y, h, color);
+  if (_driver && vLineToPanel(x, y, h)) {
+    _driver->drawFastVLine(x, y, h, color);
+    markDirty(x, y, 1, h);
+    flushIfIdle();
+  }
 }
 
 void ArduinoGfxBridge::drawFastHLine(int16_t x, int16_t y, int16_t w, uint16_t color) {
-  if (_driver && hLineToPanel(x, y, w)) _driver->drawFastHLine(x, y, w, color);
+  if (_driver && hLineToPanel(x, y, w)) {
+    _driver->drawFastHLine(x, y, w, color);
+    markDirty(x, y, w, 1);
+    flushIfIdle();
+  }
 }
 
 bool DisplayPort::begin() {
@@ -166,7 +255,19 @@ bool DisplayPort::begin() {
 
   _amoled->setBrightness(AMOLED_BRIGHTNESS);
   _amoled->fillScreen(COLOR_BG);
+#if defined(CUBE_BOY_AMOLED206)
+  static_assert(LCD_ROTATION == 0, "framebuffer flush assumes rotation 0");
+  _canvas = new Arduino_Canvas(PANEL_WIDTH, PANEL_HEIGHT, _amoled);
+  if (_canvas->begin(GFX_SKIP_OUTPUT_BEGIN)) {
+    _canvas->fillScreen(COLOR_BG);
+    _gfx.attachCanvas(_canvas, _amoled);
+  } else {
+    Serial.println("[display] framebuffer allocation failed");
+    _gfx.attach(_amoled);
+  }
+#else
   _gfx.attach(_amoled);
+#endif
 #endif
   _gfx.setRotation(LCD_ROTATION);
   _gfx.setTextWrap(false);
