@@ -12,7 +12,7 @@ profiles:
       - Adafruit XCA9554
       - GFX Library for Arduino
       - XPowersLib
-      - SensorLib
+      - SensorLib (0.3.1)
       - dir: libraries/Arduino_DriveBus
       - dir: libraries/WaveshareAmoledSensors
       - NimBLE-Arduino
@@ -28,7 +28,7 @@ profiles:
       - Adafruit XCA9554
       - GFX Library for Arduino
       - XPowersLib
-      - SensorLib
+      - SensorLib (0.3.1)
       - dir: libraries/Arduino_DriveBus
       - dir: libraries/WaveshareAmoledSensors
       - NimBLE-Arduino
