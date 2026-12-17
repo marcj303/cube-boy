@@ -48,7 +48,7 @@ address windows with an even start and an even size, so the UI draws into a
 game image goes straight to the panel. The panel runs at 40 MHz
 QSPI, because 80 MHz is not tested on the CO5300. Build with
 `./tools/build-launcher.sh amoled206` and flash with
-`./tools/flash-launcher.sh [port] amoled206`. The profile is `compile-ready`.
+`./tools/flash-launcher.sh [port] amoled206`. The profile is `device-proven`.
 
 ## GB and GBC
 
@@ -185,3 +185,8 @@ Current state (2026-07-26): GB/GBC gameplay, audio, pause menu, save/load
 states, fast forward, and the paged picker are device-proven on the target
 board (Pokémon Blue and Kirby's Pinball Land, serial `[perf]` captures on
 record). Touch-feel and menu visuals were confirmed by hand on the device.
+
+AMOLED-2.06 state (2026-12-17): the picker, SD ROM enumeration, touch
+controls, `.sav` creation, and GB and GBC gameplay with audio are
+device-proven on the 2.06 at 40 MHz QSPI, with serial `[perf]` captures on
+record.

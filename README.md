@@ -73,8 +73,7 @@ this board in the Starbeam firmware.
 The `amoled206` profile targets the [Waveshare ESP32-S3-Touch-AMOLED-2.06](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-2.06):
 410×502 CO5300 AMOLED, FT3168 touch, microSD, ES8311 audio, and 8 MB PSRAM.
 Cube Boy draws the same layout as on the 1.8, centered on the larger screen.
-The 2.06 build is compile-ready until it has been uploaded and exercised on
-the physical board.
+The 2.06 build is device-proven on the physical board.
 
 ## No ROMs included
 
