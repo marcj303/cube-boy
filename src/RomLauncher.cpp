@@ -338,8 +338,8 @@ void drawPicker() {
     g.fillRoundRect(354, trackTop, 6, trackH, 3, COLOR_PANEL_2);
     const int16_t thumbH = trackH / pages;
     g.fillRoundRect(354, trackTop + pickerPage * thumbH, 6, thumbH, 3, COLOR_ACCENT);
-    drawButton(24, 374, 150, 40, "< PREV", pickerPage > 0 ? COLOR_PANEL_2 : COLOR_PANEL);
-    drawButton(194, 374, 150, 40, "NEXT >",
+    drawButton(24, 370, 150, 36, "< PREV", pickerPage > 0 ? COLOR_PANEL_2 : COLOR_PANEL);
+    drawButton(194, 370, 150, 36, "NEXT >",
                pickerPage + 1 < pages ? COLOR_PANEL_2 : COLOR_PANEL);
 #else
     drawButton(8, 250, 106, 28, "< PREV", pickerPage > 0 ? COLOR_PANEL_2 : COLOR_PANEL);
@@ -940,7 +940,7 @@ void handlePickerTap(uint16_t x, uint16_t y) {
 #if defined(CUBE_BOY_LCD2)
   if (y >= 248 && y < 280) {
 #else
-  if (y >= 374 && y < 414) {
+  if (y >= 370 && y < 406) {
 #endif
     const uint8_t pages = (romCount + kPickerRows - 1) / kPickerRows;
     if (x < LCD_WIDTH / 2) {
