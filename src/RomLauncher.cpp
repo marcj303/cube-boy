@@ -736,7 +736,7 @@ void formatBrightnessRow(char* buf, size_t len) {
 #endif
 }
 
-constexpr const char* kNoAudioStatus = "Audio unavailable on LCD-2";
+constexpr const char* kNoAudioStatus = "No audio";
 
 // Returns false on a board without audio.
 bool stepVolume(bool up) {
@@ -802,7 +802,7 @@ void drawPauseMenu() {
   display.clear();
   // Status lives in the header's right slot; a bottom footer would collide
   // with the rows.
-  display.header("Paused", menuStatus ? menuStatus : "BOOT: resume");
+  display.header("Paused", menuStatus ? menuStatus : "BOOT: back");
   char volRow[28];
   formatVolumeRow(volRow, sizeof(volRow));
   char themeRow[28];
@@ -848,15 +848,14 @@ void handleMenuTap(uint16_t x, uint16_t y) {
       closeMenuResume();
       break;
     case 1:
-      menuStatus = gameBoy.saveState(statePath.c_str()) ? "State saved"
-                                                        : "State save failed";
+      menuStatus = gameBoy.saveState(statePath.c_str()) ? "Saved" : "Save error";
       drawPauseMenu();
       break;
     case 2:
       if (gameBoy.loadState(statePath.c_str())) {
         closeMenuResume();
       } else {
-        menuStatus = "No saved state";
+        menuStatus = "No state";
         drawPauseMenu();
       }
       break;
@@ -978,7 +977,7 @@ void handleSettingsTap(uint16_t x, uint16_t y) {
         enterUsbDrive();
         break;
       }
-      menuStatus = "Insert an SD card";
+      menuStatus = "No SD card";
 #else
       menuStatus = "No USB drive on LCD-2";
 #endif
