@@ -1065,8 +1065,27 @@ uint32_t injectUntilMs = 0;
 bool touchDebug = false;  // 'T' serial key: dump raw poll results
 
 void handleSerialConsole() {
+  // A Linux host tty echoes the queued board output back until the opener
+  // sets raw mode. Input in the first 250 ms after a host connects is dropped.
+  // The guard covers the first open after the board connects.
+  static bool hostWasConnected = false;
+  static uint32_t ignoreUntilMs = 0;
+  static uint32_t droppedBytes = 0;
+  const bool hostConnected = static_cast<bool>(Serial);
+  if (hostConnected && !hostWasConnected) ignoreUntilMs = millis() + 250;
+  hostWasConnected = hostConnected;
+  const bool ignoring = static_cast<int32_t>(millis() - ignoreUntilMs) < 0;
+  if (!ignoring && droppedBytes) {
+    Serial.printf("[console] dropped %lu bytes after host connect\n",
+                  static_cast<unsigned long>(droppedBytes));
+    droppedBytes = 0;
+  }
   while (Serial.available()) {
     const int c = Serial.read();
+    if (ignoring) {
+      ++droppedBytes;
+      continue;
+    }
     if (c >= '0' && c <= '9') {
       if (!playing) {
         const uint8_t index = c - '0';

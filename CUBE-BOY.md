@@ -149,6 +149,10 @@ Up/Left/Down/Right/B/A/SELECT/START. `[perf]` prints once per second during
 gameplay with frame timing, fps, skip/rebase counts, audio counters, and free
 internal heap.
 
+The console ignores input for 250 ms after a host opens the port. A Linux tty
+echoes the board's queued output back until the opener sets raw mode, and
+those echoed bytes would otherwise act as keys.
+
 No ROMs are included or distributed by this project.
 
 ## Console scope
