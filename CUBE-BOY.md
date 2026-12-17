@@ -84,6 +84,15 @@ The screen uses an integer 2x render of the native 160x144 Game Boy image
   power keeps the board on. Press PWR to turn the board back on.
   Holding PWR for 4 s turns the board off without writing the battery
   save.
+- **Battery:** on the AMOLED boards, a pill in the center of the header
+  shows the AXP2101 fuel gauge percent in the picker, Settings, Help, and
+  the pause menu, and refreshes every 10 s. USB drive mode shows the reading
+  from when the mode started. The pill is green, amber at 45 % or less, and
+  red at 20 % or less, in the theme's colors. It is hollow while charging.
+  A hollow "USB" pill means VBUS is present and the percent is unknown. It
+  is hidden when the header text needs the space. The firmware enables the
+  gauge and sets a 3.1 V PMU power cutoff on every AMOLED board. On the 2.06
+  it also sets the charger to 200 mA up to 4.2 V for the 400 mAh cell.
 - **In game:** a full-width 3x2 grid of large touch buttons (B / Up / A over
   Left / Down / Right), SEL and MENU pills in the top strip, and tapping the
   game image sends START. Pressed buttons flash a high-contrast style.
@@ -150,7 +159,9 @@ powers off an AMOLED board even on USB power, `i` lists state, and
 w/a/s/d/j/k/g/h pulse
 Up/Left/Down/Right/B/A/SELECT/START. `[perf]` prints once per second during
 gameplay with frame timing, fps, skip/rebase counts, audio counters, and free
-internal heap.
+internal heap. On the AMOLED boards, `[bat]` prints every 10 s in all states
+with the gauge percent (-1 when unknown), the battery voltage in mV, and the
+charging and VBUS flags.
 
 The console ignores input for 250 ms after a host opens the port. A Linux tty
 echoes the board's queued output back until the opener sets raw mode, and
