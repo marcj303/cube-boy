@@ -86,8 +86,9 @@ The screen uses an integer 2x render of the native 160x144 Game Boy image
   save.
 - **Battery:** on the AMOLED boards, a pill in the center of the header
   shows the AXP2101 fuel gauge percent in the picker, Settings, Help, and
-  the pause menu, and refreshes every 10 s. USB drive mode shows the reading
-  from when the mode started. The pill is green, amber at 45 % or less, and
+  the pause menu. In a game it sits in the top strip between SEL and MENU.
+  It refreshes every 10 s. USB drive mode shows the reading from when the
+  mode started. The pill is green, amber at 45 % or less, and
   red at 20 % or less, in the theme's colors. It is hollow while charging.
   A hollow "USB" pill means VBUS is present and the percent is unknown. It
   is hidden when the header text needs the space. The firmware enables the
