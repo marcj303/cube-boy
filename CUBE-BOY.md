@@ -64,8 +64,15 @@ The screen uses an integer 2x render of the native 160x144 Game Boy image
 
 - **Picker:** list is sorted alphabetically, six rows per page with PREV/NEXT
   page buttons (up to 96 ROMs). Tap a row to select, tap again to launch.
-  BOOT press rescans the card. BOOT held 3 s enters USB drive mode on the
-  AMOLED boards.
+  The footer shows the page and the game count. The MENU pill in the header
+  opens Settings. BOOT press rescans the card and returns to the list from
+  Settings or Help. BOOT held 3 s enters USB drive mode on the AMOLED boards.
+- **Settings:** Volume −/+, Sound mute, Brightness −/+, Theme, USB drive
+  mode, Help, and Back. Tap the left half of a −/+ row to lower the value
+  and the right half to raise it. Brightness steps from 10 % to 100 % and
+  persists in NVS (`wamoledos/brightness`). The LCD-2 backlight is on or
+  off only, so its brightness is fixed. Help lists the picker and in-game
+  controls.
 - **In game:** a full-width 3x2 grid of large touch buttons (B / Up / A over
   Left / Down / Right), SEL and MENU pills in the top strip, and tapping the
   game image sends START. Pressed buttons flash a high-contrast style.
@@ -85,8 +92,9 @@ The screen uses an integer 2x render of the native 160x144 Game Boy image
 
 ### USB drive mode
 
-Hold BOOT for 3 s in the picker to expose the SD card to the host as a USB
-mass-storage device named "Cube Boy SD" (`303a:1001`). Copy ROMs to `/roms`,
+Hold BOOT for 3 s in the picker, or tap USB drive mode in Settings, to
+expose the SD card to the host as a USB mass-storage device named "Cube Boy
+SD" (`303a:1001`). Copy ROMs to `/roms`,
 then eject the drive on the host. The eject restarts the board, and the
 picker rescans the card. BOOT also restarts the board. Press it only after
 the eject, because the host can still hold unwritten data for the card.
