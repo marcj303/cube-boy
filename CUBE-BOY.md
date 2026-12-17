@@ -42,7 +42,10 @@ The `amoled206` profile targets the Waveshare ESP32-S3-Touch-AMOLED-2.06 with
 a CO5300 410×502 QSPI AMOLED, FT3168 touch, SD_MMC storage, and the ES8311
 codec. It shares the AMOLED code path with `waveshare`. The same 368×448 UI is
 centered on the larger panel, with a border of 20 to 28 px
-(`UI_ORIGIN_X`/`UI_ORIGIN_Y` in `src/BoardConfig.h`). The panel runs at 40 MHz
+(`UI_ORIGIN_X`/`UI_ORIGIN_Y` in `src/BoardConfig.h`). The CO5300 accepts only
+address windows with an even start and an even size, so the UI draws into a
+411 KB PSRAM framebuffer and sends each change in even-aligned windows. The
+game image goes straight to the panel. The panel runs at 40 MHz
 QSPI, because 80 MHz is not tested on the CO5300. Build with
 `./tools/build-launcher.sh amoled206` and flash with
 `./tools/flash-launcher.sh [port] amoled206`. The profile is `compile-ready`.
