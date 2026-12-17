@@ -61,7 +61,8 @@ The screen uses an integer 2x render of the native 160x144 Game Boy image
 
 - **Picker:** list is sorted alphabetically, six rows per page with PREV/NEXT
   page buttons (up to 96 ROMs). Tap a row to select, tap again to launch.
-  BOOT press rescans the card.
+  BOOT press rescans the card. BOOT held 3 s enters USB drive mode on the
+  AMOLED boards.
 - **In game:** a full-width 3x2 grid of large touch buttons (B / Up / A over
   Left / Down / Right), SEL and MENU pills in the top strip, and tapping the
   game image sends START. Pressed buttons flash a high-contrast style.
@@ -78,6 +79,20 @@ The screen uses an integer 2x render of the native 160x144 Game Boy image
   chrome), Exit to ROM list.
 - **BOOT held 3 s:** flush pending battery save and return to the picker.
   A short press can never exit a game.
+
+### USB drive mode
+
+Hold BOOT for 3 s in the picker to expose the SD card to the host as a USB
+mass-storage device named "Cube Boy SD" (`303a:1001`). Copy ROMs to `/roms`,
+then eject the drive on the host. The eject restarts the board, and the
+picker rescans the card. BOOT also restarts the board. Press it only after
+the eject, because the host can still hold unwritten data for the card.
+Writes run at about 200 KB/s on the AMOLED-2.06. The LCD-2 build has no
+drive mode, because its console already runs on TinyUSB.
+
+The serial console and flashing are unavailable while drive mode is active,
+because TinyUSB takes the USB pads from USB Serial/JTAG. A host that runs
+USBGuard needs a rule that allows the device.
 
 ### Audio
 
