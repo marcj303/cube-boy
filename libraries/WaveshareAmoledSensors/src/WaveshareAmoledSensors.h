@@ -60,6 +60,9 @@ bool isPresent();
 // Turns off every PMU output rail except VRTC. Returns false if the PMU is
 // not available. A return of true means the shutdown command was sent.
 bool powerOff();
+// Returns true if PWR was short-pressed since the last call.
+// Clears all PMU IRQ status bits.
+bool pwrPressed();
 }  // namespace Battery
 
 // -------------------------------------------------------------------- RTC ---

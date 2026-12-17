@@ -50,6 +50,11 @@ void initBattery() {
                 static_cast<unsigned>(g_pmu.getChipID()),
                 static_cast<unsigned>(4 + 2 * oldOffCode),
                 offTimeSet ? "4s" : "FAILED");
+  if (!g_pmu.enableIRQ(XPOWERS_AXP2101_PKEY_SHORT_IRQ)) {
+    Serial.println("[sensors] AXP2101 PWR IRQ enable failed");
+  }
+  // Drops the PWR press that turned the board on.
+  g_pmu.clearIrqStatus();
   // The PMU cuts power at this battery voltage if the firmware has not shut down.
   g_pmu.setSysPowerDownVoltage(3100);
   // Bit 3 of register 0x18 enables the fuel gauge. XPowersLib 0.3.3 has no enableGauge().
@@ -355,6 +360,15 @@ bool powerOff() {
   if (!g_batteryReady) return false;
   g_pmu.shutdown();
   return true;
+}
+
+bool pwrPressed() {
+  if (!g_batteryReady) return false;
+  // A failed read returns -1 and keeps the latch for the next poll.
+  const int status = g_pmu.readRegister(XPOWERS_AXP2101_INTSTS2);
+  if (status < 0) return false;
+  if (status != 0) g_pmu.clearIrqStatus();
+  return status & (XPOWERS_AXP2101_PKEY_SHORT_IRQ >> 8);
 }
 
 }  // namespace Battery
