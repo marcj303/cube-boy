@@ -1397,16 +1397,30 @@ void romLauncherLoop() {
   static uint32_t lastInputMs = 0;
   const uint32_t idleNowMs = millis();
   const uint32_t screenOffMs = kScreenOffChoices[screenOffChoice].ms;
-  if (screenDark && (boot || down || gameActive)) {
+  bool pwr = false;
+#if !defined(CUBE_BOY_LCD2)
+  // The PWR read is an I2C transaction.
+  static uint32_t lastPwrPollMs = 0;
+  if (screenDark && idleNowMs - lastPwrPollMs >= 100) {
+    lastPwrPollMs = idleNowMs;
+    pwr = WaveshareAmoled::Sensors::Battery::pwrPressed();
+  }
+#endif
+  const bool input = boot || down || gameActive || pwr;
+  if (screenDark && input) {
     screenDark = false;
     applyBrightness();
     touchDown = down;  // The wake touch has no other action.
   }
-  if (boot || down || gameActive) {
+  if (input) {
     lastInputMs = idleNowMs;
   } else if (!screenDark && screenOffMs != 0 && idleNowMs - lastInputMs >= screenOffMs) {
     screenDark = true;
     display.setBrightness(0);
+#if !defined(CUBE_BOY_LCD2)
+    // Drops a PWR press latched while the screen was lit.
+    WaveshareAmoled::Sensors::Battery::pwrPressed();
+#endif
   }
 #if !defined(CUBE_BOY_LCD2)
   // USB power keeps the board on. The VBUS read is an I2C transaction.

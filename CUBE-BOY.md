@@ -75,9 +75,10 @@ The screen uses an integer 2x render of the native 160x144 Game Boy image
   in-game controls.
 - **Screen off:** after 2 min (default), 5 min, or never without a touch or
   a BOOT press, the picker, Settings, Help, and the pause menu set the
-  brightness to 0 to protect the AMOLED from burn-in. The next touch or BOOT
-  press only wakes the screen. Gameplay and USB drive mode never blank the
-  screen. The choice persists in NVS (`wamoledos/screenOff`).
+  brightness to 0 to protect the AMOLED from burn-in. The next touch, BOOT
+  press, or PWR press only wakes the screen. Gameplay and USB drive mode
+  never blank the screen. The choice persists in NVS
+  (`wamoledos/screenOff`).
 - **Power off:** on the AMOLED boards, after 10 min without a touch or a
   BOOT press on battery, the picker, Settings, Help, and the pause menu
   flush the battery save and turn the board off through the AXP2101. USB
